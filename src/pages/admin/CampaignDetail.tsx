@@ -3,7 +3,7 @@ import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen } from 'lucide-react';
+import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen, RefreshCw } from 'lucide-react';
 import { NICHES } from '../../lib/niches';
 import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
@@ -204,6 +204,21 @@ export default function CampaignDetail() {
     }
   };
 
+  // Link lama langsung mati (tidak mengarah ke mana pun), link di teks broadcast ikut diganti server
+  const resetApplyLink = async () => {
+    if (!window.confirm('Ganti link pendaftaran? Link lama langsung tidak bisa dibuka lagi, jadi link baru perlu disebar ulang.')) return;
+    setActionError('');
+    try {
+      const res = await api.post(`/admin/campaigns/${id}/reset-apply-link`);
+      setCampaign(res.data);
+      setActionMessage('Link pendaftaran baru sudah dibuat, link lama tidak aktif lagi.');
+      setTimeout(() => setActionMessage(''), 4000);
+    } catch (err: unknown) {
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setActionError(message || 'Gagal mengganti link pendaftaran.');
+    }
+  };
+
   const saveWaGroupLink = async () => {
     setActionError('');
     try {
@@ -330,6 +345,10 @@ export default function CampaignDetail() {
             <ShareLink title="Link Form Pendaftaran" url={`${window.location.origin}/apply/${shortApplyCode(campaign.applySlug)}`}
               description={campaign.applyOpen ? undefined : 'Pendaftaran ditutup: link ini menampilkan info "pendaftaran sudah ditutup".'}
               copied={copiedKey === 'apply'} onCopy={(url) => void copyLink('apply', url)} compact />
+            <button type="button" onClick={() => void resetApplyLink()}
+              style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer', color: '#ba1a1a', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)" }}>
+              <RefreshCw size={13} /> Reset link (buat link baru, link lama mati)
+            </button>
           </div>
           <div style={{ flex: '0 0 190px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div title={campaign.applyOpen ? 'Tutup kalau kebutuhan creator sudah terpenuhi' : 'Creator tidak bisa daftar selama ditutup'}
