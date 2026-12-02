@@ -114,7 +114,8 @@ export default function CampaignApply() {
   const [buzzerAccounts, setBuzzerAccounts] = useState<Record<string, SocialDraft[]>>({});
 
   useEffect(() => {
-    api.get(`/campaigns/${slug}`)
+    // `_` = cache-buster: browser sempat menyimpan jawaban 410 (boleh di-cache default) sebelum server kirim no-store
+    api.get(`/campaigns/${slug}`, { params: { _: Date.now() } })
       .then((res) => setCampaign(res.data))
       .catch((err: { response?: { status?: number; data?: { name?: string; brand?: { namaBrand?: string } } } }) => {
         if (err.response?.status === 410) setClosed(err.response.data ?? {});
