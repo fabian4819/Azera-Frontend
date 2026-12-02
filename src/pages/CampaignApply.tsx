@@ -118,6 +118,8 @@ export default function CampaignApply() {
       .then((res) => setCampaign(res.data))
       .catch((err: { response?: { status?: number; data?: { name?: string; brand?: { namaBrand?: string } } } }) => {
         if (err.response?.status === 410) setClosed(err.response.data ?? {});
+        // Link tidak dikenal (mis. link lama yang sudah di-reset admin) → ke beranda azerakol.id
+        else if (err.response?.status === 404) window.location.replace('/');
         else setNotFound(true);
       });
     fetch(`${WILAYAH_API}/provinces.json`)
