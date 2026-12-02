@@ -345,10 +345,6 @@ export default function CampaignDetail() {
             <ShareLink title="Link Form Pendaftaran" url={`${window.location.origin}/apply/${shortApplyCode(campaign.applySlug)}`}
               description={campaign.applyOpen ? undefined : 'Pendaftaran ditutup: link ini menampilkan info "pendaftaran sudah ditutup".'}
               copied={copiedKey === 'apply'} onCopy={(url) => void copyLink('apply', url)} compact />
-            <button type="button" onClick={() => void resetApplyLink()}
-              style={{ marginTop: '6px', display: 'flex', alignItems: 'center', gap: '6px', background: 'none', border: 'none', padding: '4px 2px', cursor: 'pointer', color: '#ba1a1a', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)" }}>
-              <RefreshCw size={13} /> Reset link (buat link baru, link lama mati)
-            </button>
           </div>
           <div style={{ flex: '0 0 190px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div title={campaign.applyOpen ? 'Tutup kalau kebutuhan creator sudah terpenuhi' : 'Creator tidak bisa daftar selama ditutup'}
@@ -358,6 +354,10 @@ export default function CampaignDetail() {
             <Link to={`/admin/campaigns/${campaign._id}/sheet?tab=applicants`} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1.5px solid #6728e4', background: '#fff', color: '#6728e4', fontWeight: 700, fontSize: '0.82rem', fontFamily: "var(--font-display)", textDecoration: 'none' }}>
               <UserCheck size={15} /> Lihat Pendaftar
             </Link>
+            <button type="button" onClick={() => void resetApplyLink()} title="Buat link baru, link lama langsung tidak bisa dibuka"
+              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '9px 16px', borderRadius: '10px', border: '1.5px solid #f2b8b5', background: '#fff', color: '#ba1a1a', fontWeight: 700, fontSize: '0.82rem', fontFamily: "var(--font-display)", cursor: 'pointer' }}>
+              <RefreshCw size={15} /> Reset Link
+            </button>
           </div>
         </div>
         <CustomFormBuilder
