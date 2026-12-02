@@ -609,6 +609,7 @@ const numOrUndef = (v: string) => (v.trim() === '' ? undefined : Number(v));
 /** Mode edit info campaign (isi tahap 1): tujuan, fee, benefit/syarat/SOW, visit, link, platform & niche.
  * Domisili creator & budget tidak diedit di sini. */
 function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campaign; onCancel: () => void; onSaved: (patch: InfoPatch) => void }) {
+  const [name, setName] = useState(c.name || '');
   const [objective, setObjective] = useState(c.objective || '');
   const [benefits, setBenefits] = useState((c.benefits || []).join('\n'));
   const [requirements, setRequirements] = useState((c.requirements || []).join('\n'));
@@ -634,11 +635,13 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   const nicheOptions = [...NICHES, ...niches.filter((n) => !NICHES.includes(n))];
 
   const save = async () => {
+    if (!name.trim()) { setError('Nama campaign wajib diisi.'); return; }
     if (!objective.trim()) { setError('Tujuan wajib diisi.'); return; }
     setSaving(true);
     setError('');
     try {
       const payload = {
+        name: name.trim(),
         objective: objective.trim(),
         benefits: lines(benefits), requirements: lines(requirements), deliverables: lines(deliverables),
         fee: { creatorFee: numOrUndef(creatorFee), picFee: numOrUndef(picFee), mgFee: numOrUndef(mgFee) },
@@ -658,7 +661,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
       const res = await api.patch(`/admin/campaigns/${c._id}`, { ...payload, ...(briefContent !== undefined ? { briefContent } : {}) });
       onSaved({
         ...(briefContent !== undefined ? { briefContent: res.data.briefContent } : { broadcastStale: true }),
-        objective: res.data.objective, benefits: res.data.benefits, requirements: res.data.requirements, deliverables: res.data.deliverables,
+        name: res.data.name, objective: res.data.objective, benefits: res.data.benefits, requirements: res.data.requirements, deliverables: res.data.deliverables,
         fee: res.data.fee, feeNote: res.data.feeNote, infoLink: res.data.infoLink, eventDetails: res.data.eventDetails, criteria: res.data.criteria,
         approvalFlow: res.data.approvalFlow,
       });
@@ -678,6 +681,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   return (
     <div style={{ ...cardStyle, padding: '24px 28px' }}>
       <p style={{ fontFamily: font, fontWeight: 800, fontSize: '1rem', color: '#191c20', marginBottom: '16px' }}>Edit info campaign</p>
+      {field('Nama Campaign *', <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nama campaign" style={editInput} />)}
       {field('Tujuan *', area(objective, setObjective, 'Tujuan campaign'))}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0 12px' }}>
         {field('Fee Talent (Rp)', <input type="number" min={0} value={creatorFee} onChange={(e) => setCreatorFee(e.target.value)} style={editInput} />)}
