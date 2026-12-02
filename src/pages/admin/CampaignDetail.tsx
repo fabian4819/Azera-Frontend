@@ -3,7 +3,7 @@ import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet } from 'lucide-react';
+import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen } from 'lucide-react';
 import { NICHES } from '../../lib/niches';
 import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
@@ -28,7 +28,7 @@ interface Campaign {
   budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; buzzerMax?: Record<string, number | undefined> };
   status: string; workflowStage: string; applyOpen: boolean; applySlug: string; waGroupLink?: string;
   waGroupJid?: string; doneInsightAt?: string; paymentDueAt?: string;
-  customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string;
+  customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string; spreadsheetId?: string; driveFolderId?: string;
   approvalFlow?: ApprovalFlow;
   waSenders?: WaSenders;
   type?: 'online' | 'offline'; eventDetails?: { location?: string; date?: string; timeWindow?: string };
@@ -376,6 +376,14 @@ export default function CampaignDetail() {
             description="Untuk PIC/Handle-by: lihat progress semua creator di campaign ini (hanya lihat). Tanpa login."
             url={`${window.location.origin}/campaign-dashboard/${campaign._id}?code=${campaign.accessCode}`}
             copied={copiedKey === 'pic'} onCopy={(url) => void copyLink('pic', url)} />
+          <ShareLink compact icon={Sheet} title="Google Sheet Internal"
+            description="Master sheet campaign (Master, Pendaftar, Report, Recap) lengkap dengan data internal. Khusus tim Azera, jangan dibagikan ke client."
+            url={campaign.spreadsheetId ? `https://docs.google.com/spreadsheets/d/${campaign.spreadsheetId}/edit` : ''}
+            copied={copiedKey === 'internal-sheet'} onCopy={(url) => void copyLink('internal-sheet', url)} />
+          <ShareLink compact icon={FolderOpen} title="Folder Google Drive"
+            description="Folder campaign di Shared Drive, tempat semua sheet & file campaign ini."
+            url={campaign.driveFolderId ? `https://drive.google.com/drive/folders/${campaign.driveFolderId}` : ''}
+            copied={copiedKey === 'drive'} onCopy={(url) => void copyLink('drive', url)} />
           </div>
           <p style={{ fontSize: '0.75rem', color: '#777683', padding: '0 4px' }}>
             Kolom yang terlihat di kedua dashboard sama dengan dashboard creator, atur lewat ikon di header kolom Master Sheet.
