@@ -118,8 +118,6 @@ export default function CampaignApply() {
       .then((res) => setCampaign(res.data))
       .catch((err: { response?: { status?: number; data?: { name?: string; brand?: { namaBrand?: string } } } }) => {
         if (err.response?.status === 410) setClosed(err.response.data ?? {});
-        // Link tidak dikenal (mis. link lama yang sudah di-reset admin) → ke beranda azerakol.id
-        else if (err.response?.status === 404) window.location.replace('/');
         else setNotFound(true);
       });
     fetch(`${WILAYAH_API}/provinces.json`)
@@ -311,10 +309,14 @@ export default function CampaignApply() {
     );
   }
 
+  // Link tidak dikenal (mis. link lama yang sudah di-reset admin): tampil seperti halaman yang memang tidak ada,
+  // polos menutupi navbar situs, tanpa info campaign apa pun
   if (notFound) {
+    document.title = '404 Not Found';
     return (
-      <div className="purple-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--form-bg)', padding: '24px' }}>
-        <p style={{ fontFamily: "var(--font-display)", color: 'white' }}>Campaign tidak ditemukan. Cek lagi link yang kamu buka ya.</p>
+      <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#fff', color: '#000', fontFamily: 'Times New Roman, serif', padding: '8px 16px' }}>
+        <h1 style={{ fontSize: '2em', fontWeight: 700, margin: '0.67em 0' }}>Not Found</h1>
+        <p style={{ margin: '1em 0' }}>The requested URL was not found on this server.</p>
       </div>
     );
   }
