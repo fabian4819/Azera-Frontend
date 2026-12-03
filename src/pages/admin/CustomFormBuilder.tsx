@@ -12,7 +12,7 @@ export type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'check
 export interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
 /** Field default form Apply: Nama/WA/Email selalu ada; PIC & Handle by bisa dihapus admin.
  * order = urutan semua field (default + custom id) hasil drag, lihat lib/applyForm.ts */
-export interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
+export interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
 const DEFAULT_APPLY_FIELDS: ApplyFields = { pic: true, handleBy: true, handleByRequired: false };
 
 const TYPE_LABELS: Record<CustomFieldType, string> = {
@@ -61,6 +61,8 @@ interface Props {
   assignedPicIds: string[];
   onTogglePic: (pic: { _id: string; name: string; email: string; phone: string }, on: boolean) => Promise<void>;
   onSaved?: (fields: CustomField[], applyFields: ApplyFields) => void;
+  /** Kriteria campaign: field Recent Views Threads aktif */
+  threadsRecentViews?: boolean;
 }
 
 const Toggle = ({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) => (
@@ -84,7 +86,7 @@ const answerLine = (w: string, text: string) => (
 );
 
 /** Builder pertanyaan tambahan form Apply, pengalaman ala Google Forms (AD-47). */
-export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, niches = [], pics, assignedPicIds, onTogglePic, onSaved }: Props) {
+export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
   const [fields, setFields] = useState<CustomField[]>(initial);
   const [applyFields, setApplyFields] = useState<ApplyFields>(initialApplyFields ?? DEFAULT_APPLY_FIELDS);
   const [saved, setSaved] = useState(JSON.stringify([initial, initialApplyFields ?? DEFAULT_APPLY_FIELDS]));
@@ -444,9 +446,18 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
         }
         if (key.startsWith('social:')) {
           const p = key.slice(7);
-          return fixedCard(key, `Username & Followers ${PLATFORM_LABELS[p] ?? p}`, isBuzzer
-            ? <BuzzerSocialField platform={p} max={Number(buzzerMax?.[p])} minFollowers={minFollowers[p]} accounts={[]} />
-            : <ApplySocialField platform={p} minFollowers={minFollowers[p]} />);
+          const rv = p === 'threads' && threadsRecentViews;
+          const rvRequired = applyFields.threadsRecentViewsRequired !== false;
+          return fixedCard(key, `Username & Followers ${PLATFORM_LABELS[p] ?? p}`, <>
+            {isBuzzer
+              ? <BuzzerSocialField platform={p} max={Number(buzzerMax?.[p])} minFollowers={minFollowers[p]} accounts={[]} askRecentViews={rv} recentViewsRequired={rvRequired} />
+              : <ApplySocialField platform={p} minFollowers={minFollowers[p]} {...(rv ? { recentViews: '', recentViewsRequired: rvRequired } : {})} />}
+            {rv && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', borderTop: '1px solid #e1e0ff', paddingTop: '8px', marginTop: '12px' }}>
+                <Toggle label="Recent Views wajib diisi" checked={rvRequired} onChange={(v) => setApply({ threadsRecentViewsRequired: v })} />
+              </div>
+            )}
+          </>);
         }
         const f = fields.find((x) => x.id === key);
         if (!f) return null;

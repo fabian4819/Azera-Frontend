@@ -13,7 +13,7 @@ import BuzzerSocialField, { type SocialDraft } from '../components/BuzzerSocialF
 type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'file';
 interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
 interface PicOption { _id: string; name: string }
-interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
+interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
 
 interface CampaignInfo {
   name: string;
@@ -194,12 +194,13 @@ export default function CampaignApply() {
   const nicheOptions = campaign?.criteria?.niches?.length ? campaign.criteria.niches : NICHES;
   // Provinsi & kota cuma ditanya kalau campaign punya kriteria provinsi/kota
   const askDomicile = (campaign?.criteria?.provinces?.length ?? 0) + (campaign?.criteria?.cities?.length ?? 0) > 0;
-  const askRecentViews = !isBuzzer && Boolean(campaign?.criteria?.threadsRecentViews) && platforms.includes('threads');
+  const askRecentViews = Boolean(campaign?.criteria?.threadsRecentViews) && platforms.includes('threads');
   const minFollowers = (p: string) => campaign?.criteria?.minFollowersByPlatform?.[p];
   const setSocial = (platform: string, patch: Partial<{ username: string; followers: string }>) =>
     setSocials((prev) => ({ ...prev, [platform]: { ...{ username: '', followers: '' }, ...prev[platform], ...patch } }));
 
   const fields: ApplyFields = campaign?.applyFields ?? { pic: true, handleBy: true, handleByRequired: false };
+  const recentViewsRequired = fields.threadsRecentViewsRequired !== false;
   const showPic = fields.pic && (campaign?.picOptions?.length ?? 0) > 0;
 
   // Urutan field dari builder admin (drag), field default + custom dalam satu daftar
@@ -264,7 +265,7 @@ export default function CampaignApply() {
       setSubmitError(`Username & jumlah followers ${PLATFORM_LABELS[missingSocial] ?? missingSocial} wajib diisi.`);
       return;
     }
-    if (askRecentViews && recentViews === '') {
+    if (askRecentViews && recentViewsRequired && (isBuzzer ? accountsOf('threads').some((a) => !a.recentViews) : recentViews === '')) {
       setSubmitError('Recent views Threads wajib diisi.');
       return;
     }
@@ -296,12 +297,12 @@ export default function CampaignApply() {
         province: provinces.find((p) => p.id === province)?.name || '',
         city: cities.find((c) => c.id === city)?.name || '',
         socials: isBuzzer
-          ? platforms.flatMap((p) => accountsOf(p).map((a) => ({ platform: p, username: a.username, followers: Number(a.followers) })))
+          ? platforms.flatMap((p) => accountsOf(p).map((a) => ({ platform: p, username: a.username, followers: Number(a.followers), ...(p === 'threads' && askRecentViews ? { recentViews: a.recentViews ?? '' } : {}) })))
           : platforms.map((p) => ({ platform: p, username: socials[p].username, followers: Number(socials[p].followers) })),
         picUserId: showPic ? picUserId : undefined,
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
-        ...(askRecentViews ? { threadsRecentViews: Number(recentViews) } : {}),
+        ...(askRecentViews && !isBuzzer ? { threadsRecentViews: recentViews } : {}),
       });
       try { localStorage.removeItem(draftKey); } catch { /* abaikan */ }
       setSubmitted(true);
@@ -491,10 +492,11 @@ export default function CampaignApply() {
                   <div style={{ marginBottom: '18px' }}>
                     {fieldDesc(key)}
                     {isBuzzer ? (
-                      <BuzzerSocialField platform={p} max={buzzerMax[p]} minFollowers={minFollowers(p)} accounts={buzzerAccounts[p] ?? [{ username: '', followers: '' }]} onChange={(list) => setBuzzerAccounts((prev) => ({ ...prev, [p]: list }))} />
+                      <BuzzerSocialField platform={p} max={buzzerMax[p]} minFollowers={minFollowers(p)} accounts={buzzerAccounts[p] ?? [{ username: '', followers: '' }]} onChange={(list) => setBuzzerAccounts((prev) => ({ ...prev, [p]: list }))}
+                        askRecentViews={p === 'threads' && askRecentViews} recentViewsRequired={recentViewsRequired} />
                     ) : (
                       <ApplySocialField platform={p} minFollowers={minFollowers(p)} username={socials[p]?.username} followers={socials[p]?.followers} onChange={(patch) => setSocial(p, patch)}
-                        {...(p === 'threads' && askRecentViews ? { recentViews, onRecentViews: setRecentViews } : {})} />
+                        {...(p === 'threads' && askRecentViews ? { recentViews, onRecentViews: setRecentViews, recentViewsRequired } : {})} />
                     )}
                   </div>
                 );

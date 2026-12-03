@@ -459,6 +459,7 @@ export default function CampaignNew() {
             minFollowers={minFollowers}
             askDomicile={provinceIds.length + cityIds.length > 0}
             niches={selectedNiches}
+            threadsRecentViews={selectedPlatforms.includes('threads') && threadsRecentViews}
             onChange={(f, a) => { setCustomFields(f); setApplyFields(a); }}
             pics={allPics}
             assignedPicIds={picIds}

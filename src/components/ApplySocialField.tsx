@@ -20,10 +20,11 @@ interface Props {
   /** Threads (kalau diaktifkan admin): field Recent Views di samping followers */
   recentViews?: string;
   onRecentViews?: (v: string) => void;
+  recentViewsRequired?: boolean;
 }
 
 /** Kartu username (dengan prefix link profil) + followers per platform, tampilan sama dengan KOLRegister. */
-export default function ApplySocialField({ platform, minFollowers, username = '', followers = '', onChange, recentViews, onRecentViews }: Props) {
+export default function ApplySocialField({ platform, minFollowers, username = '', followers = '', onChange, recentViews, onRecentViews, recentViewsRequired = true }: Props) {
   const { icon: Icon, color } = ICONS[platform] ?? { icon: AtSign, color: '#464652' };
   const name = PLATFORM_LABELS[platform] ?? platform;
   const min = Number(minFollowers) || 0;
@@ -66,9 +67,10 @@ export default function ApplySocialField({ platform, minFollowers, username = ''
         </div>
         {recentViews !== undefined && (
           <div>
-            <span style={label}>Recent Views</span>
+            <span style={label}>Recent Views{!recentViewsRequired && <span style={{ fontWeight: 400, color: '#777683' }}> (opsional)</span>}</span>
             <div style={box}>
               <input aria-label={`Recent views ${name}`} type="number" min={0} inputMode="numeric" value={recentViews}
+                readOnly={!onRecentViews} tabIndex={onRecentViews ? undefined : -1}
                 onChange={(e) => onRecentViews?.(e.target.value)} placeholder="5000" style={bare} />
             </div>
           </div>

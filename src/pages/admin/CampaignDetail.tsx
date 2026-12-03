@@ -369,6 +369,7 @@ export default function CampaignDetail() {
           minFollowers={campaign.criteria.minFollowersByPlatform}
           askDomicile={campaign.criteria.provinces.length + (campaign.criteria.cities?.length ?? 0) > 0}
           niches={campaign.criteria.niches}
+          threadsRecentViews={campaign.criteria.threadsRecentViews}
           pics={allPics}
           assignedPicIds={picUsers.map((p) => p._id)}
           onTogglePic={togglePic}
