@@ -6,6 +6,7 @@ import WaLink from './WaLink';
 import ViewToolbar from './ViewToolbar';
 import { useViewHistory } from '../hooks/useViewHistory';
 import { profileUrlFor, toUrl } from '../lib/links';
+import { FORMULA_ERRORS, FORMULA_FUNCTIONS, activeCall, referencedCells, typingFunction } from '../lib/formulaFunctions';
 
 export type Cell = string | number;
 /** 'file' = upload gambar (screenshot), 'media' = upload foto/video (draft) */
@@ -23,6 +24,7 @@ const colLetter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) :
 const isWaHeader = (h?: string) => !!h && /^(no\.? ?)?(whatsapp|wa)\b|wa back ?up/i.test(h.trim()) && !/balasan/i.test(h);
 
 const linkStyle: React.CSSProperties = { color: '#1a73e8' };
+const popupBox = (r: DOMRect): React.CSSProperties => ({ position: 'fixed', zIndex: 310, top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 340)), width: 330, background: 'white', borderRadius: '8px', boxShadow: '0 4px 16px rgba(0,0,0,.2)', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '0.78rem', overflow: 'hidden' });
 const zoomBtn: React.CSSProperties = { height: '100%', width: '32px', border: 'none', background: 'none', cursor: 'pointer', color: '#464652', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' };
 const extLink = (href: string, text: string, key?: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={linkStyle}>{text}</a>
@@ -203,6 +205,8 @@ interface SheetGridProps {
   canEdit?: (row: number, col: number) => boolean;
   kindOf?: (col: number) => CellKind | undefined;
   onEdit?: (row: number, col: number, value: string) => Promise<void>;
+  /** Rumus asli sel (isi sel yang tampil = hasilnya); dibuka saat sel diedit, seperti Sheets */
+  formulaAt?: (row: number, col: number) => string | undefined;
   onUpload?: (row: number, col: number, files: File[]) => Promise<void>;
   /** Baris yang ditandai (mis. baris milik creator sendiri di portal) */
   highlightRow?: (row: number) => boolean;
@@ -251,7 +255,7 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
-  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, onUpload, highlightRow, actionHeader, rowAction, footer, maxHeight,
+  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, footer, maxHeight,
   columnMenu, headerIcon, addColumnMenu, customCell, storageKey, onRowClick, onMoveColumn,
 }: SheetGridProps) {
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
@@ -399,18 +403,57 @@ export default function SheetGrid({
     ? { position: 'sticky', top: offsets.top[p] ?? 0, zIndex: ci !== undefined && frozenCols.includes(ci) ? 4 : 2, ...(p === frozenRowCount - 1 ? { boxShadow: 'inset 0 -2px 0 #c7c8cf' } : {}) }
     : {});
 
+  // ---- Rumus: isi asli sel, saran fungsi, petunjuk argumen, klik sel = sisip referensi (ala Sheets) ----
+  const rawOf = (row: number, col: number) => formulaAt?.(row, col) ?? String(allRows[row]?.[col] ?? '');
+  const editInput = useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(0);
+  const [sugIdx, setSugIdx] = useState(0);
+  // Posisi kotak edit (untuk popup saran), diambil di event handler, bukan saat render
+  const [editRect, setEditRect] = useState<DOMRect | null>(null);
+  const isFormulaEdit = Boolean(editing?.value.startsWith('='));
+  const typed = isFormulaEdit && editing ? typingFunction(editing.value, caret) : null;
+  const suggestions = typed ? FORMULA_FUNCTIONS.filter((fn) => fn.name.startsWith(typed.toUpperCase())).slice(0, 8) : [];
+  const callHint = isFormulaEdit && editing && !suggestions.length ? activeCall(editing.value, caret) : null;
+  const refCells = useMemo(() => (isFormulaEdit && editing ? referencedCells(editing.value, allRows.length + 1) : new Set<string>()), [isFormulaEdit, editing, allRows.length]);
+  const setEditValue = (value: string, nextCaret: number) => {
+    setEditing((e) => (e ? { ...e, value } : e));
+    setCaret(nextCaret);
+    requestAnimationFrame(() => { editInput.current?.focus(); editInput.current?.setSelectionRange(nextCaret, nextCaret); });
+  };
+  const acceptSuggestion = (name: string) => {
+    if (!editing || !typed) return;
+    const start = caret - typed.length;
+    const value = `${editing.value.slice(0, start)}${name}(${editing.value.slice(caret)}`;
+    setEditValue(value, start + name.length + 1);
+    setSugIdx(0);
+  };
+  /** Klik sel lain saat mengetik rumus: sisipkan referensinya; Shift+klik = jadikan rentang dari referensi sebelumnya */
+  const insertRef = (ci: number, no: number, extend: boolean) => {
+    if (!editing) return;
+    const ref = `${colLetter(ci)}${no}`;
+    const before = editing.value.slice(0, caret), after = editing.value.slice(caret);
+    const prev = before.match(/(\$?[A-Z]{1,3}\$?\d{1,6})(?::\$?[A-Z]{1,3}\$?\d{1,6})?$/i);
+    let head: string;
+    if (prev && extend) head = `${before.slice(0, before.length - prev[0].length)}${prev[1]}:${ref}`;
+    else if (prev) head = `${before.slice(0, before.length - prev[0].length)}${ref}`; // klik lagi = ganti referensi terakhir, seperti Sheets
+    else head = `${before}${ref}`;
+    setEditValue(head + after, head.length);
+  };
+
   const startEdit = (row: number, col: number) => {
     if (!canEdit?.(row, col) || saving) return;
     if (kindOf?.(col) === 'file' || kindOf?.(col) === 'media') return;
     setActionError('');
-    setEditing({ row, col, value: String(allRows[row]?.[col] ?? '') });
+    setEditing({ row, col, value: rawOf(row, col) });
+    setCaret(rawOf(row, col).length);
+    setSugIdx(0);
   };
 
   const commit = async () => {
     if (!editing || !onEdit) return;
     const { row, col, value } = editing;
     setEditing(null);
-    if (value.trim() === String(allRows[row]?.[col] ?? '')) return;
+    if (value.trim() === rawOf(row, col)) return;
     setSaving(`${row}:${col}`);
     try {
       await onEdit(row, col, value);
@@ -490,16 +533,24 @@ export default function SheetGrid({
     if (editing && editing.row === row && editing.col === col) {
       return (
         <input
+          ref={editInput}
           autoFocus
-          type={inputType(kind)}
+          type={editing.value.startsWith('=') ? 'text' : inputType(kind)}
           inputMode={kind === 'number' ? 'numeric' : undefined}
           value={editing.value}
           aria-label={`Edit ${headers[col]}`}
           placeholder={kind === 'link' ? 'https://...' : undefined}
-          onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+          onChange={(e) => { setEditing({ ...editing, value: e.target.value }); setCaret(e.target.selectionStart ?? e.target.value.length); setSugIdx(0); setEditRect(e.target.getBoundingClientRect()); }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+          onFocus={(e) => setEditRect(e.currentTarget.getBoundingClientRect())}
           onPaste={(e) => void pasteBlock(e)}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
+            if (suggestions.length) {
+              if (e.key === 'ArrowDown') { e.preventDefault(); setSugIdx((i) => (i + 1) % suggestions.length); return; }
+              if (e.key === 'ArrowUp') { e.preventDefault(); setSugIdx((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
+              if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); acceptSuggestion(suggestions[Math.min(sugIdx, suggestions.length - 1)].name); return; }
+            }
             if (e.key === 'Enter') { e.preventDefault(); void commit(); }
             if (e.key === 'Escape') setEditing(null);
           }}
@@ -548,6 +599,29 @@ export default function SheetGrid({
           fontSize: '0.78rem', lineHeight: 1.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word', boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
         }}>
           {tip.text}
+        </div>
+      )}
+      {editing && editRect && suggestions.length > 0 && (
+        <div role="listbox" aria-label="Saran fungsi" style={popupBox(editRect)}>
+          {suggestions.map((fn, k) => (
+            <div key={fn.name} role="option" aria-selected={k === sugIdx} onMouseDown={(e) => { e.preventDefault(); acceptSuggestion(fn.name); }}
+              style={{ padding: '6px 10px', cursor: 'pointer', background: k === sugIdx ? '#e8f0fe' : 'white' }}>
+              <b>{fn.name}</b><span style={{ color: '#5f6368' }}>({fn.args.join(', ')})</span>
+              {k === sugIdx && <div style={{ color: '#5f6368', marginTop: '2px' }}>{fn.desc}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && editRect && callHint && (
+        <div role="tooltip" style={{ ...popupBox(editRect), padding: '8px 10px' }}>
+          <div><b>{callHint.fn.name}</b>(
+            {callHint.fn.args.map((arg, k) => {
+              const last = k === callHint.fn.args.length - 1;
+              const on = k === callHint.arg || (last && callHint.arg > k && arg.includes('…'));
+              return <span key={arg}>{k > 0 && ', '}<span style={on ? { fontWeight: 700, color: '#1a73e8', textDecoration: 'underline' } : { color: '#5f6368' }}>{arg}</span></span>;
+            })})
+          </div>
+          <div style={{ color: '#5f6368', marginTop: '3px' }}>{callHint.fn.desc}</div>
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -666,12 +740,18 @@ export default function SheetGrid({
                     const v = r[ci] ?? '';
                     const editable = canEdit?.(i, ci);
                     const custom = customCell?.(i, ci, v);
+                    const isEditingHere = editing?.row === i && editing.col === ci;
+                    const refHit = refCells.has(`${ci}:${no}`) && !isEditingHere;
+                    const errMsg = typeof v === 'string' ? FORMULA_ERRORS[v] : undefined;
                     return (
                       <td key={ci}
                         onMouseEnter={editable || custom !== undefined ? undefined : (e) => showTip(e, String(v))}
                         onMouseLeave={() => setTip(null)}
-                        onClick={editable ? (e) => { e.stopPropagation(); startEdit(i, ci); } : undefined}
-                        style={{ ...cellBase, background: editable && !isSel ? '#fffdf2' : bg, cursor: editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...colStick(ci, 3), ...rowStick(p, ci) }}>
+                        // Saat mengetik rumus, klik sel lain menyisipkan referensinya (tidak menutup editor)
+                        onMouseDown={isFormulaEdit && !isEditingHere ? (e) => { e.preventDefault(); e.stopPropagation(); insertRef(ci, no, e.shiftKey); } : undefined}
+                        onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable ? (e) => { e.stopPropagation(); startEdit(i, ci); } : undefined}
+                        title={errMsg ?? (formulaAt?.(i, ci) ? `Rumus: ${formulaAt(i, ci)}` : undefined)}
+                        style={{ ...cellBase, background: refHit ? '#dbe8fd' : editable && !isSel ? '#fffdf2' : bg, cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
                         {custom ?? (canEdit ? renderEditableCell(i, ci, v) : renderCell(v, headers[ci]))}
                       </td>
                     );

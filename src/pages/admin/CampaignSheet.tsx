@@ -19,6 +19,7 @@ interface SheetView {
   headers: string[];
   rows: Cell[][];
   totals?: Cell[];
+  formulas?: Record<string, string>;
   columns?: ColumnMeta[];
   rowIds?: string[];
   rowStatus?: string[];
@@ -601,6 +602,7 @@ export default function CampaignSheet() {
           customCell={isMaster ? reviewCell : undefined}
           kindOf={(col) => view.columns?.[col]?.kind}
           onEdit={editCell}
+          formulaAt={isMaster ? (row, col) => view.formulas?.[`${row}:${col}`] : undefined}
           onUpload={uploadCell}
           actionHeader={isRecap ? 'Aksi' : 'Status'}
           rowAction={kind === 'applicants' ? applicantAction : isRecap ? creatorRecapAction : undefined}
