@@ -135,6 +135,40 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
     return () => window.removeEventListener('mouseup', release);
   }, []);
   useEffect(() => { onChange?.(fields, applyFields); }, [fields, applyFields]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Undo: snapshot sebelum tiap perubahan (ketikan beruntun digabung per 700ms), maks 50 langkah
+  const history = useRef<{ stack: [CustomField[], ApplyFields][]; prev: [CustomField[], ApplyFields]; at: number; undoing: boolean }>({ stack: [], prev: [initial, initialApplyFields ?? DEFAULT_APPLY_FIELDS], at: 0, undoing: false });
+  const [canUndo, setCanUndo] = useState(false);
+  useEffect(() => {
+    const h = history.current;
+    if (h.prev[0] === fields && h.prev[1] === applyFields) return;
+    if (h.undoing) h.undoing = false;
+    else if (Date.now() - h.at > 700) { h.stack = [...h.stack.slice(-49), h.prev]; h.at = Date.now(); }
+    else h.at = Date.now();
+    h.prev = [fields, applyFields];
+    setCanUndo(h.stack.length > 0);
+  }, [fields, applyFields]);
+  const undo = () => {
+    const h = history.current;
+    const last = h.stack.pop();
+    if (!last) return;
+    h.undoing = true;
+    h.at = 0;
+    setFields(last[0]);
+    setApplyFields(last[1]);
+    setCanUndo(h.stack.length > 0);
+  };
+  // Cmd/Ctrl+Z di luar kolom teks (di dalam kolom teks tetap undo ketikan bawaan browser)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      const t = e.target as HTMLElement;
+      if (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+      e.preventDefault();
+      undo();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const dirty = JSON.stringify([fields, applyFields]) !== saved;
   const setApply = (patch: Partial<ApplyFields>) => setApplyFields((a) => ({ ...a, ...patch }));
 
@@ -262,6 +296,16 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
     opts.splice(at, 0, `Opsi ${opts.length + 1}`);
     update(f.id, { options: opts });
     setFocusOpt(`${f.id}:${at}`);
+  };
+
+  // Paste daftar banyak baris (mis. dari chat/Google Form) → tiap baris jadi satu opsi; nomor/bullet di depan dibuang
+  const pasteOptions = (e: React.ClipboardEvent<HTMLInputElement>, f: CustomField, idx: number) => {
+    const lines = e.clipboardData.getData('text').split(/\r?\n/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-•*])\s+/, '').trim()).filter(Boolean);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const opts = [...(f.options || [])];
+    opts.splice(idx, 1, ...lines);
+    update(f.id, { options: opts });
   };
 
   const removeOption = (f: CustomField, idx: number) =>
@@ -473,6 +517,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
                           onFocus={(e) => { e.target.select(); setFocusOpt(null); }}
                           value={o}
                           onChange={(e) => setOption(f, idx, e.target.value)}
+                          onPaste={(e) => pasteOptions(e, f, idx)}
                           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOption(f, idx); } }}
                           style={{ flex: 1, padding: '6px 0', border: 'none', borderBottom: '1px solid transparent', fontSize: '0.88rem', fontFamily: font, outline: 'none' }}
                           onMouseEnter={(e) => (e.currentTarget.style.borderBottomColor = '#e1e0ff')}
@@ -537,16 +582,20 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
         </div>
       )}
 
-      {campaignId && <div style={{ position: 'sticky', bottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: 'white', border: '1px solid #e1e0ff', borderRadius: '12px', padding: '12px 16px', boxShadow: '0 4px 20px rgba(107,46,232,0.12)' }}>
+      <div style={{ position: 'sticky', bottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: 'white', border: '1px solid #e1e0ff', borderRadius: '12px', padding: '12px 16px', boxShadow: '0 4px 20px rgba(107,46,232,0.12)' }}>
         <span role="status" style={{ fontSize: '0.8rem', fontFamily: font, color: status ? '#ba1a1a' : '#777683' }}>
-          {status?.text ?? (saving || dirty ? 'Menyimpan...' : 'Semua perubahan tersimpan otomatis')}
+          {campaignId ? (status?.text ?? (saving || dirty ? 'Menyimpan...' : 'Semua perubahan tersimpan otomatis')) : 'Form tersimpan sebagai draft sampai campaign disimpan'}
         </span>
+        <button type="button" onClick={undo} disabled={!canUndo} title="Batalkan perubahan terakhir (Cmd/Ctrl+Z)"
+          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', border: '1.5px solid #e1e0ff', background: 'white', color: canUndo ? '#6728e4' : '#b0afba', cursor: canUndo ? 'pointer' : 'default', fontFamily: font, fontWeight: 700, fontSize: '0.8rem' }}>
+          <Undo2 size={15} /> Undo
+        </button>
         {status && (
           <button onClick={() => void save()} disabled={saving} className="btn-primary" style={{ padding: '9px 20px', fontSize: '0.82rem', opacity: saving ? 0.6 : 1 }}>
             Coba lagi
           </button>
         )}
-      </div>}
+      </div>
       </div>
 
       {/* Tombol tambah ikut scroll di samping (ala Google Forms), pertanyaan baru masuk di bawah kartu yang aktif */}

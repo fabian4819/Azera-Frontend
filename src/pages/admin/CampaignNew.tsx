@@ -71,49 +71,60 @@ const Pill = ({ label, selected, onClick }: { label: string; selected: boolean; 
   </button>
 );
 
+const DRAFT_KEY = 'admin:campaign-new-draft';
+type Draft = {
+  brandName: string; name: string; objective: string; selectedNiches: string[]; minFollowers: Record<string, string>;
+  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; buzzer: BuzzerDraft;
+  type: 'online' | 'offline'; approvalFlow: ApprovalFlow; eventLocation: string; eventDate: string; eventTimeWindow: string;
+  creatorFee: string; feeNote: string; picFee: string; mgFee: string; benefits: string; requirements: string; sow: string;
+  infoLink: string; step: 1 | 2; customFields: CustomField[]; applyFields: ApplyFields; picIds: string[];
+};
+
 export default function CampaignNew() {
   const navigate = useNavigate();
+  // Draft form campaign baru disimpan di browser: kepencet Kembali / refresh tidak menghapus isian
+  const [draft] = useState<Partial<Draft>>(() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}'); } catch { return {}; } });
   const [brands, setBrands] = useState<Brand[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   // Nama brand diketik/dipilih; cocok dengan brand yang ada → pakai id-nya, kalau tidak server buat brand baru
-  const [brandName, setBrandName] = useState('');
+  const [brandName, setBrandName] = useState(draft.brandName ?? '');
   const brandId = brands.find((b) => b.namaBrand.trim().toLowerCase() === brandName.trim().toLowerCase())?._id;
-  const [name, setName] = useState('');
-  const [objective, setObjective] = useState('');
-  const [selectedNiches, setSelectedNiches] = useState<string[]>([]);
+  const [name, setName] = useState(draft.name ?? '');
+  const [objective, setObjective] = useState(draft.objective ?? '');
+  const [selectedNiches, setSelectedNiches] = useState<string[]>(draft.selectedNiches ?? []);
   const [addingCustomNiche, setAddingCustomNiche] = useState(false);
   const [customNicheInput, setCustomNicheInput] = useState('');
-  const [minFollowers, setMinFollowers] = useState<Record<string, string>>({});
+  const [minFollowers, setMinFollowers] = useState<Record<string, string>>(draft.minFollowers ?? {});
   // Kriteria domisili (opsional, bisa lebih dari 1), id wilayah, dikirim sebagai nama saat simpan
   const [provinceOptions, setProvinceOptions] = useState<WilayahOption[]>([]);
-  const [provinceIds, setProvinceIds] = useState<string[]>([]);
+  const [provinceIds, setProvinceIds] = useState<string[]>(draft.provinceIds ?? []);
   const [citiesByProvince, setCitiesByProvince] = useState<Record<string, WilayahOption[]>>({});
-  const [cityIds, setCityIds] = useState<string[]>([]);
-  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
-  const [avgMetrics, setAvgMetrics] = useState(true);
-  const [buzzer, setBuzzer] = useState<BuzzerDraft>(null);
-  const [type, setType] = useState<'online' | 'offline'>('online');
-  const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>('two_step');
-  const [eventLocation, setEventLocation] = useState('');
-  const [eventDate, setEventDate] = useState('');
-  const [eventTimeWindow, setEventTimeWindow] = useState('');
+  const [cityIds, setCityIds] = useState<string[]>(draft.cityIds ?? []);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(draft.selectedPlatforms ?? []);
+  const [avgMetrics, setAvgMetrics] = useState(draft.avgMetrics ?? true);
+  const [buzzer, setBuzzer] = useState<BuzzerDraft>(draft.buzzer ?? null);
+  const [type, setType] = useState<'online' | 'offline'>(draft.type ?? 'online');
+  const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(draft.approvalFlow ?? 'two_step');
+  const [eventLocation, setEventLocation] = useState(draft.eventLocation ?? '');
+  const [eventDate, setEventDate] = useState(draft.eventDate ?? '');
+  const [eventTimeWindow, setEventTimeWindow] = useState(draft.eventTimeWindow ?? '');
   // Listing / broadcast
-  const [creatorFee, setCreatorFee] = useState('');
-  const [feeNote, setFeeNote] = useState('');
-  const [picFee, setPicFee] = useState('');
-  const [mgFee, setMgFee] = useState('');
-  const [benefits, setBenefits] = useState('');
-  const [requirements, setRequirements] = useState('');
-  const [sow, setSow] = useState('');
-  const [infoLink, setInfoLink] = useState('');
+  const [creatorFee, setCreatorFee] = useState(draft.creatorFee ?? '');
+  const [feeNote, setFeeNote] = useState(draft.feeNote ?? '');
+  const [picFee, setPicFee] = useState(draft.picFee ?? '');
+  const [mgFee, setMgFee] = useState(draft.mgFee ?? '');
+  const [benefits, setBenefits] = useState(draft.benefits ?? '');
+  const [requirements, setRequirements] = useState(draft.requirements ?? '');
+  const [sow, setSow] = useState(draft.sow ?? '');
+  const [infoLink, setInfoLink] = useState(draft.infoLink ?? '');
   // Tahap 2: setup form apply
-  const [step, setStep] = useState<1 | 2>(1);
-  const [customFields, setCustomFields] = useState<CustomField[]>([]);
-  const [applyFields, setApplyFields] = useState<ApplyFields>({ pic: true, handleBy: true, handleByRequired: false });
+  const [step, setStep] = useState<1 | 2>(draft.step ?? 1);
+  const [customFields, setCustomFields] = useState<CustomField[]>(draft.customFields ?? []);
+  const [applyFields, setApplyFields] = useState<ApplyFields>(draft.applyFields ?? { pic: true, handleBy: true, handleByRequired: true });
   const [allPics, setAllPics] = useState<PicUser[]>([]);
-  const [picIds, setPicIds] = useState<string[]>([]);
+  const [picIds, setPicIds] = useState<string[]>(draft.picIds ?? []);
   const [created, setCreated] = useState<{ id: string; broadcast: string } | null>(null);
 
   useEffect(() => {
@@ -136,6 +147,22 @@ export default function CampaignNew() {
   const provinceName = (id: string) => provinceOptions.find((p) => p.id === id)?.name || '';
   const cityOptions = provinceIds.flatMap((pid) => (citiesByProvince[pid] || []).map((c) => ({ id: c.id, label: c.name, sub: provinceName(pid) })));
   const cityName = (id: string) => cityOptions.find((c) => c.id === id)?.label || '';
+
+  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
+  const snapshotJson = JSON.stringify(snapshot);
+  useEffect(() => {
+    if (created) return;
+    try { localStorage.setItem(DRAFT_KEY, snapshotJson); } catch { /* storage penuh/diblokir: draft dilewati */ }
+  }, [snapshotJson, created]);
+  // Daftar kota provinsi dari draft perlu di-fetch ulang supaya pilihan kota tampil
+  useEffect(() => {
+    for (const id of provinceIds) {
+      fetch(`${WILAYAH_API}/regencies/${id}.json`).then((r) => r.json())
+        .then((data: WilayahOption[]) => setCitiesByProvince((prev) => ({ ...prev, [id]: data })))
+        .catch(() => undefined);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const discardDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch { /* abaikan */ } window.location.reload(); };
 
   const toggle = (list: string[], setList: (v: string[]) => void, val: string) => {
     if (list.includes(val)) setList(list.filter((v) => v !== val));
@@ -185,6 +212,7 @@ export default function CampaignNew() {
       });
       // PIC yang dicentang di tahap 2, best-effort, campaign sudah terbuat
       await Promise.all(allPics.filter((p) => picIds.includes(p._id)).map((p) => api.post(`/admin/campaigns/${res.data._id}/pic`, { email: p.email }).catch(() => undefined)));
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* abaikan */ }
       setCreated({ id: res.data._id, broadcast: buildBroadcast(res.data, `${window.location.origin}/apply/${shortApplyCode(res.data.applySlug)}`) });
     } catch {
       setError('Gagal membuat campaign. Coba lagi.');
@@ -202,6 +230,12 @@ export default function CampaignNew() {
         <ArrowLeft size={16} />
         Kembali ke Campaigns
       </button>
+      {Boolean(draft.name || draft.brandName || draft.objective) && !created && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '16px', padding: '10px 14px', borderRadius: '12px', background: '#f0eeff', fontFamily: "var(--font-display)", fontSize: '0.82rem', color: '#464652' }}>
+          Isian campaign yang belum disimpan dipulihkan dari draft.
+          <button type="button" onClick={discardDraft} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: '#ba1a1a', fontWeight: 700, fontFamily: 'inherit', fontSize: 'inherit' }}>Buang draft & mulai dari kosong</button>
+        </div>
+      )}
 
       <Steps step={step} />
       {step === 1 && <div className="campaign-new-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(320px, 400px)', gap: '20px', alignItems: 'start' }}>

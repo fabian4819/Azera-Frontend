@@ -81,6 +81,10 @@ const ClosedIllustration = () => (
  * custom dari admin. Creator tidak perlu isi Form Creator (/kol/register) dulu. */
 export default function CampaignApply() {
   const { slug } = useParams();
+  // Isian talent disimpan di browser per link: kerefresh / tutup tab tidak perlu isi ulang. Dihapus setelah terkirim.
+  const draftKey = `apply-draft:${slug}`;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [draft] = useState<Record<string, any>>(() => { try { return JSON.parse(localStorage.getItem(draftKey) || '{}'); } catch { return {}; } });
   const [campaign, setCampaign] = useState<CampaignInfo | null>(null);
   const [notFound, setNotFound] = useState(false);
   // Pendaftaran ditutup admin (server 410), tampilkan halaman "sudah ditutup", bukan form
@@ -89,18 +93,18 @@ export default function CampaignApply() {
   const [submitError, setSubmitError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [picUserId, setPicUserId] = useState('');
-  const [handleBy, setHandleBy] = useState('');
-  const [customValues, setCustomValues] = useState<Record<string, string | string[]>>({});
-  const [niches, setNiches] = useState<string[]>([]);
+  const [name, setName] = useState(draft.name ?? '');
+  const [phone, setPhone] = useState(draft.phone ?? '');
+  const [email, setEmail] = useState(draft.email ?? '');
+  const [picUserId, setPicUserId] = useState(draft.picUserId ?? '');
+  const [handleBy, setHandleBy] = useState(draft.handleBy ?? '');
+  const [customValues, setCustomValues] = useState<Record<string, string | string[]>>(draft.customValues ?? {});
+  const [niches, setNiches] = useState<string[]>(draft.niches ?? []);
   // Isian bebas saat pilih "Lainnya": yang tersimpan teks ini (kosong = tetap "Lainnya")
-  const [otherNiche, setOtherNiche] = useState('');
+  const [otherNiche, setOtherNiche] = useState(draft.otherNiche ?? '');
   // id wilayah (dropdown); nama dikirim ke server saat submit, sama seperti KOLRegister
-  const [province, setProvince] = useState('');
-  const [city, setCity] = useState('');
+  const [province, setProvince] = useState(draft.province ?? '');
+  const [city, setCity] = useState(draft.city ?? '');
   const [provinces, setProvinces] = useState<WilayahOption[]>([]);
   const [cities, setCities] = useState<WilayahOption[]>([]);
   // Cek WA/email sudah terdaftar (lihat GET /creators/lookup) + pilihan nama kalau beda dengan yang tersimpan
@@ -110,8 +114,13 @@ export default function CampaignApply() {
   // Pertanyaan tipe file: id field yang sedang di-upload + error upload per field
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<Record<string, string>>({});
-  const [socials, setSocials] = useState<Record<string, { username: string; followers: string }>>({});
-  const [buzzerAccounts, setBuzzerAccounts] = useState<Record<string, SocialDraft[]>>({});
+  const [socials, setSocials] = useState<Record<string, { username: string; followers: string }>>(draft.socials ?? {});
+  const [buzzerAccounts, setBuzzerAccounts] = useState<Record<string, SocialDraft[]>>(draft.buzzerAccounts ?? {});
+  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts });
+  useEffect(() => {
+    if (submitted) return;
+    try { localStorage.setItem(draftKey, draftJson); } catch { /* storage penuh/diblokir: draft dilewati */ }
+  }, [draftKey, draftJson, submitted]);
 
   useEffect(() => {
     // `_` = cache-buster: browser sempat menyimpan jawaban 410 (boleh di-cache default) sebelum server kirim no-store
@@ -169,6 +178,12 @@ export default function CampaignApply() {
       .then((data: WilayahOption[]) => setCities(data))
       .catch(() => setCities([]));
   };
+  useEffect(() => { if (notFound) document.title = '404 Not Found'; }, [notFound]);
+  // Provinsi dari draft: daftar kotanya dimuat ulang supaya kota yang sudah dipilih tetap tampil
+  useEffect(() => {
+    if (!draft.province) return;
+    fetch(`${WILAYAH_API}/regencies/${draft.province}.json`).then((r) => r.json()).then((data: WilayahOption[]) => setCities(data)).catch(() => undefined);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Campaign buzzer: cuma platform yang diberi maks akun oleh admin, tiap platform boleh beberapa akun
   const buzzerMax = Object.fromEntries((campaign?.criteria?.platforms ?? []).map((p) => [p, Math.min(20, Number(campaign?.criteria?.buzzerMax?.[p]) || 0)]).filter(([, n]) => Number(n) > 0)) as Record<string, number>;
@@ -281,6 +296,7 @@ export default function CampaignApply() {
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
       });
+      try { localStorage.removeItem(draftKey); } catch { /* abaikan */ }
       setSubmitted(true);
     } catch (err: unknown) {
       const response = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
@@ -313,7 +329,6 @@ export default function CampaignApply() {
   // Link tidak dikenal (mis. link lama yang sudah di-reset admin): tampil seperti halaman yang memang tidak ada,
   // polos menutupi navbar situs, tanpa info campaign apa pun
   if (notFound) {
-    document.title = '404 Not Found';
     return (
       <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: '#fff', color: '#000', fontFamily: 'Times New Roman, serif', padding: '8px 16px' }}>
         <h1 style={{ fontSize: '2em', fontWeight: 700, margin: '0.67em 0' }}>Not Found</h1>
