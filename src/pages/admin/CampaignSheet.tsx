@@ -390,6 +390,44 @@ export default function CampaignSheet() {
     }
   };
 
+  // ---- Aksi massal (centang nomor baris): approve/reject pendaftar, tandai lunas creator ----
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const runBulk = async (label: string, ids: string[], fn: (appId: string) => Promise<unknown>, clear: () => void) => {
+    setBulkBusy(true); setActionError(''); setActionNotice('');
+    let ok = 0;
+    for (const appId of ids) { try { await fn(appId); ok++; } catch { /* dihitung gagal */ } }
+    await reloadCurrent();
+    setBulkBusy(false);
+    clear();
+    if (ok < ids.length) setActionError(`${label}: ${ok} berhasil, ${ids.length - ok} gagal. Coba lagi untuk yang gagal.`);
+    else setActionNotice(`${label}: ${ok} baris berhasil.`);
+  };
+  const bulkDecide = async (rows: number[], status: 'accepted' | 'rejected', clear: () => void) => {
+    const ids = rows.map((r) => view?.rowIds?.[r]).filter((x): x is string => Boolean(x));
+    if (status === 'accepted' && id && !groupLinkSkipped.current) {
+      if (!(await promptGroupLink(id, view?.campaign.waGroupLink))) return;
+      if (!view?.campaign.waGroupLink) groupLinkSkipped.current = true;
+    }
+    await runBulk(status === 'accepted' ? 'Approve' : 'Reject', ids, (appId) => api.patch(`/admin/applications/${appId}`, { status }), clear);
+  };
+  const bulkPaid = async (rows: number[], paid: boolean, clear: () => void) => {
+    const ids = rows.map((r) => view?.rowIds?.[r]).filter((x): x is string => Boolean(x));
+    const waSender = paid ? await confirmWa({
+      title: `Tandai ${ids.length} creator Lunas`,
+      description: 'Creator yang baru ditandai Lunas dikirimi WA "Pembayaran Creator Selesai".',
+      trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim',
+    }) : '';
+    if (waSender === null) return;
+    await runBulk(paid ? 'Tandai Lunas' : 'Tandai Belum Lunas', ids, (appId) => api.patch(`/admin/applications/${appId}/payment`, { creatorPaymentStatus: paid ? 'paid' : 'unpaid', waSender }), clear);
+  };
+  const bulkBtn = (label: string, onClick: () => void, tone: 'ok' | 'bad' | 'plain' = 'plain') => (
+    <button type="button" disabled={bulkBusy} onClick={onClick}
+      style={{ padding: '6px 12px', borderRadius: '8px', border: 'none', cursor: 'pointer', fontFamily: f, fontSize: '0.78rem', fontWeight: 700, opacity: bulkBusy ? 0.6 : 1,
+        background: tone === 'ok' ? '#188038' : tone === 'bad' ? '#ba1a1a' : '#6728e4', color: 'white' }}>
+      {bulkBusy ? 'Memproses…' : label}
+    </button>
+  );
+
   /** Tombol Minta Info + Tandai Lunas, dipakai tab Creator & Rekap per PIC */
   const paymentActions = (opts: { id: string; name: string; paid: boolean; onRequest: () => void; onToggle: () => void }) => {
     const busy = togglingPaidId === opts.id;
@@ -584,6 +622,7 @@ export default function CampaignSheet() {
         <SheetGrid
           key={`${kind}-byPic`}
           storageKey="sheet:recap-pic"
+          configKey={id ? `campaign:${id}:recap-pic` : undefined}
           headers={view.byPic.headers}
           rows={view.byPic.rows}
           totals={view.byPic.totals}
@@ -604,6 +643,7 @@ export default function CampaignSheet() {
         <SheetGrid
           key={kind}
           storageKey={`sheet:${kind}`}
+          configKey={id ? `campaign:${id}:${kind}` : undefined}
           headers={view.headers}
           rows={view.rows}
           totals={view.totals}
@@ -621,6 +661,9 @@ export default function CampaignSheet() {
           onUpload={uploadCell}
           actionHeader={isRecap ? 'Aksi' : 'Status'}
           rowAction={kind === 'applicants' ? applicantAction : isRecap ? creatorRecapAction : undefined}
+          bulkActions={kind === 'applicants' ? (rows, clear) => (<>{bulkBtn('Approve', () => void bulkDecide(rows, 'accepted', clear), 'ok')}{bulkBtn('Reject', () => void bulkDecide(rows, 'rejected', clear), 'bad')}</>)
+            : isRecap ? (rows, clear) => (<>{bulkBtn('Tandai Lunas', () => void bulkPaid(rows, true, clear), 'ok')}{bulkBtn('Tandai Belum Lunas', () => void bulkPaid(rows, false, clear))}</>)
+              : undefined}
           columnMenu={isMaster ? columnMenu : undefined}
           onMoveColumn={isMaster ? moveColumn : undefined}
           headerIcon={isMaster ? (col) => (view.columns?.[col] ? (

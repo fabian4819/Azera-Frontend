@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownAZ, ArrowDownZA, EyeOff, ListFilter, Pencil, Plus, Search, Snowflake, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowDownAZ, ArrowDownZA, Bookmark, Copy, Download, EyeOff, ListFilter, Paintbrush, Pencil, Plus, Search, Snowflake, Upload, WrapText, X, ZoomIn, ZoomOut } from 'lucide-react';
+import api from '../lib/api';
 import FreezeControl from './FreezeControl';
 import { useFreeze } from '../hooks/useFreeze';
 import WaLink from './WaLink';
@@ -28,6 +29,10 @@ const isImageUrl = (u: string) => /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u) |
 /** Thumbnail kecil dari Cloudinary (hemat kuota & cepat), URL lain apa adanya */
 const thumbUrl = (u: string) => u.replace(/(res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, '$1c_fill,w_64,h_64,q_auto/');
 const popupBox = (r: DOMRect): React.CSSProperties => ({ position: 'fixed', zIndex: 310, top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 340)), width: 330, background: 'white', borderRadius: '8px', boxShadow: '0 4px 16px rgba(0,0,0,.2)', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '0.78rem', overflow: 'hidden' });
+const panelBox: React.CSSProperties = { marginBottom: '10px', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e1e0ff', background: '#fbfaff', fontFamily: 'var(--font-display)', fontSize: '0.8rem', color: '#191c20' };
+const panelInput: React.CSSProperties = { height: '32px', border: `1px solid ${GRID}`, borderRadius: '8px', padding: '0 8px', fontSize: '0.78rem', background: 'white' };
+const panelBtn: React.CSSProperties = { height: '32px', padding: '0 12px', borderRadius: '8px', border: 'none', background: '#6728e4', color: 'white', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer' };
+const toolBtn: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '5px', height: '36px', padding: '0 10px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', color: '#464652', cursor: 'pointer', fontFamily: 'var(--font-display)', fontSize: '0.78rem', fontWeight: 600 };
 const zoomBtn: React.CSSProperties = { height: '100%', width: '32px', border: 'none', background: 'none', cursor: 'pointer', color: '#464652', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' };
 const extLink = (href: string, text: string, key?: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={linkStyle}>{text}</a>
@@ -111,16 +116,21 @@ interface FilterMenuProps {
   cond?: Cond;
   onApply: (hidden: Set<string>, cond: Cond | undefined) => void;
   onHideColumn: () => void;
+  dupOn?: boolean;
+  onToggleDup?: () => void;
   /** Bekukan kolom: sampai kolom ini / lepas (undefined = tidak tersedia, mis. layar sempit) */
   onFreezeHere?: () => void;
   onUnfreeze?: () => void;
   onClose: () => void;
   /** Pengaturan kolom (admin), tampil di atas opsi urut/filter */
   extra?: ReactNode;
+  /** Pilihan dropdown kolom (data validation), diatur bersama tim */
+  validation?: { options: string[]; onSave: (options: string[]) => void };
 }
 
 /** Dropdown filter kolom ala Google Sheets: urutkan A→Z / Z→A + filter berdasarkan nilai. */
-function FilterMenu({ header, rect, values, hidden, cond, sortDir, onSort, onApply, onHideColumn, onFreezeHere, onUnfreeze, onClose, extra }: FilterMenuProps) {
+function FilterMenu({ header, rect, values, hidden, cond, sortDir, onSort, onApply, onHideColumn, dupOn, onToggleDup, onFreezeHere, onUnfreeze, onClose, extra, validation }: FilterMenuProps) {
+  const [optText, setOptText] = useState(() => (validation?.options ?? []).join('\n'));
   const [draft, setDraft] = useState(() => new Set(hidden));
   const [condDraft, setCondDraft] = useState<Cond>(cond ?? { op: 'gt', a: '' });
   const [condOn, setCondOn] = useState(Boolean(cond));
@@ -147,6 +157,18 @@ function FilterMenu({ header, rect, values, hidden, cond, sortDir, onSort, onApp
         <button type="button" style={{ ...item, fontWeight: sortDir === 1 ? 700 : 400 }} onClick={() => onSort(1)}><ArrowDownAZ size={15} /> Urutkan A → Z</button>
         <button type="button" style={{ ...item, fontWeight: sortDir === -1 ? 700 : 400 }} onClick={() => onSort(-1)}><ArrowDownZA size={15} /> Urutkan Z → A</button>
         <button type="button" style={item} onClick={onHideColumn}><EyeOff size={15} /> Sembunyikan kolom</button>
+        {onToggleDup && <button type="button" style={{ ...item, fontWeight: dupOn ? 700 : 400 }} onClick={onToggleDup}><Copy size={15} /> {dupOn ? 'Berhenti tandai duplikat' : 'Tandai nilai duplikat'}</button>}
+        {validation && (
+          <div style={{ padding: '6px 12px' }}>
+            <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#5f6368', marginBottom: '4px' }}>Pilihan dropdown (1 baris = 1 pilihan)</p>
+            <textarea value={optText} onChange={(e) => setOptText(e.target.value)} rows={3} placeholder={'Belum\nSudah\nRevisi'} aria-label="Pilihan dropdown"
+              style={{ width: '100%', border: `1px solid ${GRID}`, borderRadius: '6px', fontSize: '0.78rem', padding: '6px 8px', resize: 'vertical', boxSizing: 'border-box' }} />
+            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+              <button type="button" style={{ ...link, fontWeight: 700 }} onClick={() => validation.onSave(optText.split('\n').map((x) => x.trim()).filter(Boolean))}>Simpan dropdown</button>
+              {validation.options.length > 0 && <button type="button" style={{ ...link, color: '#ba1a1a' }} onClick={() => validation.onSave([])}>Hapus dropdown</button>}
+            </div>
+          </div>
+        )}
         {onFreezeHere && <button type="button" style={item} onClick={onFreezeHere}><Snowflake size={15} /> Bekukan sampai kolom ini</button>}
         {onUnfreeze && <button type="button" style={item} onClick={onUnfreeze}><Snowflake size={15} /> Lepas bekuan kolom</button>}
         <div style={{ borderTop: `1px solid ${GRID}`, margin: '6px 0' }} />
@@ -228,10 +250,14 @@ interface SheetGridProps {
   customCell?: (row: number, col: number, v: Cell) => ReactNode | undefined;
   /** Kunci simpan pilihan bekukan kolom/baris per tabel (default dari header pertama) */
   storageKey?: string;
+  /** Kunci pengaturan bersama tim (dropdown, warna otomatis, tampilan tersimpan), mis. "campaign:<id>:master" */
+  configKey?: string;
   /** Klik baris (index asli), mis. buka halaman detail. Ctrl/⌘ diteruskan supaya bisa buka tab baru. */
   onRowClick?: (row: number, e: React.MouseEvent) => void;
   /** Admin: drag & drop judul kolom; kolom `from` dipindah ke posisi `to` (index asli) */
   onMoveColumn?: (from: number, to: number) => void;
+  /** Aksi massal untuk baris yang dicentang (klik nomor baris), mis. Approve / tandai Lunas. Index asli. */
+  bulkActions?: (rows: number[], clear: () => void) => ReactNode;
 }
 
 function errorMessage(err: unknown): string {
@@ -254,12 +280,21 @@ function aggregate(values: (Cell | undefined)[], op: AggOp): string {
   const r = op === 'sum' ? nums.reduce((a, b) => a + b, 0) : op === 'avg' ? nums.reduce((a, b) => a + b, 0) / nums.length : op === 'min' ? Math.min(...nums) : Math.max(...nums);
   return r.toLocaleString('id-ID', { maximumFractionDigits: 2 });
 }
+/** Geser nomor baris referensi relatif (B2 → B3) saat rumus diisi ke bawah, seperti Sheets; $B$2 tetap */
+function shiftFormula(f: string, dRow: number): string {
+  if (!dRow) return f;
+  return f.split('"').map((part, i) => (i % 2 ? part : part.replace(/(\$?[A-Z]{1,3})(\$?)(\d{1,6})(?![\w(])/gi,
+    (m, col: string, abs: string, row: string) => (abs ? m : `${col}${Math.max(1, Number(row) + dRow)}`)))).join('"');
+}
+const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+interface GridPrefs { widths: Record<number, number>; wrap: boolean; dup: number[] }
+const RULE_COLORS = ['#fad2cf', '#fde7c9', '#fff3bf', '#d7f5e3', '#dbe8fd', '#eadcf8'];
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
   headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, footer, maxHeight,
-  columnMenu, headerIcon, addColumnMenu, customCell, storageKey, onRowClick, onMoveColumn,
+  columnMenu, headerIcon, addColumnMenu, customCell, storageKey, configKey, onRowClick, onMoveColumn, bulkActions,
 }: SheetGridProps) {
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
   // Di HP, kolom nama + aksi yang sticky menutup hampir seluruh layar → cuma sticky di layar lebar
@@ -472,30 +507,201 @@ export default function SheetGrid({
   const [pasteInfo, setPasteInfo] = useState('');
   const pasteBlock = async (e: React.ClipboardEvent<HTMLInputElement>) => {
     if (!editing || !onEdit) return;
-    const text = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '');
-    const grid = text.split('\n').map((l) => l.split('\t'));
+    const grid = clipGrid(e.clipboardData.getData('text'));
     if (grid.length === 1 && grid[0].length === 1) return; // satu nilai: paste biasa ke input
     e.preventDefault();
     const p0 = rows.findIndex((x) => x.i === editing.row);
     const c0 = visCols.indexOf(editing.col);
     setEditing(null);
-    let done = 0, skipped = 0;
+    await pasteGrid(p0, c0, grid);
+  };
+
+  // ---- Rentang sel (ala Sheets): pilih dgn klik / Shift+klik / Shift+panah, lalu copy, paste, hapus,
+  // isi ke bawah (Ctrl+D) atau isi semua sekaligus (ketik lalu Ctrl+Enter). Posisi = urutan tampil. ----
+  const [sel, setSel] = useState<{ a: [number, number]; b: [number, number] } | null>(null);
+  const box = sel ? { p0: Math.min(sel.a[0], sel.b[0]), p1: Math.max(sel.a[0], sel.b[0]), c0: Math.min(sel.a[1], sel.b[1]), c1: Math.max(sel.a[1], sel.b[1]) } : null;
+  const inBox = (p: number, c: number) => Boolean(box && p >= box.p0 && p <= box.p1 && c >= box.c0 && c <= box.c1);
+  const boxCells = () => {
+    const out: { p: number; i: number; ci: number }[] = [];
+    if (!box) return out;
+    for (let p = box.p0; p <= box.p1; p++) for (let c = box.c0; c <= box.c1; c++) { const r = rows[p]; const ci = visCols[c]; if (r && ci !== undefined) out.push({ p, i: r.i, ci }); }
+    return out;
+  };
+  const writable = (i: number, ci: number) => Boolean(onEdit && canEdit?.(i, ci) && kindOf?.(ci) !== 'file' && kindOf?.(ci) !== 'media');
+  /** Simpan banyak sel berurutan; sel yang tidak bisa diedit dilewati, ringkasan tampil di atas tabel */
+  const writeCells = async (cells: { i: number; ci: number; value: string }[], skippedBefore = 0) => {
+    let done = 0, skipped = skippedBefore;
     const errors: string[] = [];
-    for (let dr = 0; dr < grid.length; dr++) {
-      for (let dc = 0; dc < grid[dr].length; dc++) {
-        const target = rows[p0 + dr];
-        const col = visCols[c0 + dc];
-        const value = grid[dr][dc].trim();
-        if (!target || col === undefined || !canEdit?.(target.i, col) || kindOf?.(col) === 'file' || kindOf?.(col) === 'media') { skipped++; continue; }
-        if (value === String(allRows[target.i]?.[col] ?? '')) { done++; continue; }
-        setSaving(`${target.i}:${col}`);
-        try { await onEdit(target.i, col, value); done++; } catch (err) { errors.push(errorMessage(err)); }
-      }
+    for (const { i, ci, value } of cells) {
+      if (!writable(i, ci)) { skipped++; continue; }
+      if (value === rawOf(i, ci)) { done++; continue; }
+      setSaving(`${i}:${ci}`);
+      try { await onEdit!(i, ci, value); done++; } catch (err) { errors.push(errorMessage(err)); }
     }
     setSaving(null);
-    setPasteInfo(`${done} sel terisi${skipped ? `, ${skipped} dilewati (tidak bisa diedit / di luar tabel)` : ''}.`);
+    setPasteInfo(`${done} sel tersimpan${skipped ? `, ${skipped} dilewati (tidak bisa diedit / di luar tabel)` : ''}.`);
     if (errors.length) setActionError(`${errors.length} sel gagal disimpan: ${errors[0]}`);
   };
+  const clipGrid = (text: string) => text.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((l) => l.split('\t'));
+  const pasteGrid = async (p0: number, c0: number, grid: string[][]) => {
+    const cells: { i: number; ci: number; value: string }[] = [];
+    let outside = 0;
+    grid.forEach((line, dr) => line.forEach((value, dc) => {
+      const r = rows[p0 + dr]; const ci = visCols[c0 + dc];
+      if (!r || ci === undefined) outside++; else cells.push({ i: r.i, ci, value: value.trim() });
+    }));
+    await writeCells(cells, outside);
+  };
+  const fillDown = async () => {
+    if (!box || box.p1 === box.p0) return;
+    const cells: { i: number; ci: number; value: string }[] = [];
+    for (let c = box.c0; c <= box.c1; c++) {
+      const ci = visCols[c]; const top = rows[box.p0];
+      if (ci === undefined || !top) continue;
+      const src = rawOf(top.i, ci);
+      for (let p = box.p0 + 1; p <= box.p1; p++) {
+        const r = rows[p];
+        if (r) cells.push({ i: r.i, ci, value: src.startsWith('=') ? shiftFormula(src, r.no - top.no) : src });
+      }
+    }
+    await writeCells(cells);
+  };
+  const clearBox = () => writeCells(boxCells().filter((x) => rawOf(x.i, x.ci) !== '').map((x) => ({ ...x, value: '' })));
+  const copyBox = () => {
+    if (!box) return;
+    const text = Array.from({ length: box.p1 - box.p0 + 1 }, (_, dp) => Array.from({ length: box.c1 - box.c0 + 1 }, (_, dc) => String(rows[box.p0 + dp]?.r[visCols[box.c0 + dc]] ?? '')).join('\t')).join('\n');
+    void navigator.clipboard?.writeText(text);
+    setPasteInfo(`${(box.p1 - box.p0 + 1) * (box.c1 - box.c0 + 1)} sel disalin.`);
+  };
+  const focusGrid = () => scrollRef.current?.focus({ preventScroll: true });
+  const startEditWith = (i: number, ci: number, initial: string) => {
+    startEdit(i, ci);
+    setEditing((e) => (e ? { ...e, value: initial } : e));
+    setCaret(initial.length);
+  };
+  // Sel aktif selalu kelihatan (geser otomatis saat pindah pakai keyboard)
+  useEffect(() => {
+    if (!sel) return;
+    scrollRef.current?.querySelector(`[data-cell="${sel.b[0]}:${sel.b[1]}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [sel]);
+  const onGridKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== scrollRef.current || !sel || !rows.length) return; // ketikan di kolom edit/tombol bukan urusan grid
+    const meta = e.metaKey || e.ctrlKey;
+    const [p, c] = sel.b;
+    const go = (np: number, nc: number, extend: boolean) => {
+      const b: [number, number] = [Math.max(0, Math.min(rows.length - 1, np)), Math.max(0, Math.min(visCols.length - 1, nc))];
+      setSel((s) => (extend && s ? { a: s.a, b } : { a: b, b }));
+    };
+    const moves: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    if (moves[e.key]) { e.preventDefault(); const [dp, dc] = moves[e.key]; go(meta ? (dp ? (dp > 0 ? rows.length - 1 : 0) : p) : p + dp, meta ? (dc ? (dc > 0 ? visCols.length - 1 : 0) : c) : c + dc, e.shiftKey); return; }
+    if (e.key === 'Tab') { e.preventDefault(); go(p, c + (e.shiftKey ? -1 : 1), false); return; }
+    const r = rows[p]; const ci = visCols[c];
+    if (e.key === 'Enter' || e.key === 'F2') {
+      e.preventDefault();
+      if (r && ci !== undefined && canEdit?.(r.i, ci) && kindOf?.(ci) !== 'file' && kindOf?.(ci) !== 'media') startEdit(r.i, ci); else go(p + 1, c, false);
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void clearBox(); return; }
+    if (meta && e.key.toLowerCase() === 'c') { e.preventDefault(); copyBox(); return; }
+    if (meta && e.key.toLowerCase() === 'd') { e.preventDefault(); void fillDown(); return; }
+    if (meta && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel({ a: [0, 0], b: [rows.length - 1, visCols.length - 1] }); return; }
+    // Mulai mengetik di sel aktif = langsung mengisi (seperti Sheets)
+    if (e.key.length === 1 && !meta && !e.altKey && r && ci !== undefined && writable(r.i, ci)) { e.preventDefault(); startEditWith(r.i, ci, e.key); }
+  };
+  const onGridPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (e.target !== scrollRef.current || !box) return;
+    e.preventDefault();
+    const grid = clipGrid(e.clipboardData.getData('text'));
+    // Satu nilai ke rentang = isi semua sel terpilih
+    if (grid.length === 1 && grid[0].length === 1 && (box.p1 > box.p0 || box.c1 > box.c0)) void writeCells(boxCells().map((x) => ({ ...x, value: grid[0][0].trim() })));
+    else void pasteGrid(box.p0, box.c0, grid);
+  };
+
+  // ---- Preferensi tampilan per tabel (di browser): lebar kolom, wrap teks, kolom yang ditandai duplikat ----
+  const prefsKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:prefs`;
+  const [prefs, setPrefsState] = useState<GridPrefs>(() => { try { return { widths: {}, wrap: false, dup: [], ...JSON.parse(localStorage.getItem(prefsKey) || '{}') }; } catch { return { widths: {}, wrap: false, dup: [] }; } });
+  const setPrefs = (patch: Partial<GridPrefs>) => setPrefsState((x) => {
+    const next = { ...x, ...patch };
+    try { localStorage.setItem(prefsKey, JSON.stringify(next)); } catch { /* abaikan */ }
+    return next;
+  });
+  const colW = (ci: number): React.CSSProperties => (prefs.widths[ci] ? { width: prefs.widths[ci], minWidth: prefs.widths[ci], maxWidth: prefs.widths[ci] } : {});
+  const startResize = (ci: number, e: React.MouseEvent<HTMLSpanElement>) => {
+    e.preventDefault(); e.stopPropagation();
+    const startX = e.clientX;
+    const startW = (e.currentTarget.parentElement?.getBoundingClientRect().width ?? 120) / zoom;
+    let w = startW;
+    const move = (ev: MouseEvent) => { w = Math.max(48, Math.round(startW + (ev.clientX - startX) / zoom)); setPrefsState((x) => ({ ...x, widths: { ...x.widths, [ci]: w } })); };
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); setPrefs({ widths: { ...prefs.widths, [ci]: w } }); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const dupCounts = useMemo(() => {
+    const out = new Map<number, Map<string, number>>();
+    for (const ci of prefs.dup) {
+      const m = new Map<string, number>();
+      allRows.forEach((r) => { const k = String(r[ci] ?? '').trim().toLowerCase(); if (k) m.set(k, (m.get(k) ?? 0) + 1); });
+      out.set(ci, m);
+    }
+    return out;
+  }, [prefs.dup, allRows]);
+  const isDup = (ci: number, v: Cell) => (dupCounts.get(ci)?.get(String(v ?? '').trim().toLowerCase()) ?? 0) > 1;
+  const exportCsv = () => {
+    const lines = [visCols.map((ci) => csvCell(headers[ci])).join(','), ...rows.map(({ r }) => visCols.map((ci) => csvCell(r[ci])).join(','))];
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${(storageKey ?? 'tabel').replace(/[^\w-]+/g, '-')}.csv`; a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // ---- Pengaturan bersama tim (server): dropdown per kolom, warna otomatis, tampilan tersimpan ----
+  type Rule = { header: string; op: CondOp; a: string; b?: string; color: string; row: boolean };
+  type SavedView = { name: string; state: { sort?: { h: string; dir: 1 | -1 } | null; hidden?: Record<string, string[]>; only?: Record<string, string[]>; cond?: Record<string, Cond>; hiddenCols?: string[] } };
+  const [config, setConfig] = useState<{ validations: Record<string, string[]>; rules: Rule[]; views: SavedView[] }>({ validations: {}, rules: [], views: [] });
+  const cfgUrl = configKey ? `/admin/sheet-config/${encodeURIComponent(configKey)}` : '';
+  useEffect(() => {
+    if (!cfgUrl) return;
+    let alive = true;
+    api.get(cfgUrl).then((r) => { if (alive) setConfig(r.data); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [cfgUrl]);
+  const saveConfig = async (patch: Partial<typeof config>) => {
+    if (!cfgUrl) return;
+    setConfig((c) => ({ ...c, ...patch }));
+    try { setConfig((await api.put(cfgUrl, patch)).data); } catch { setActionError('Gagal menyimpan pengaturan tabel. Coba lagi.'); }
+  };
+  const optionsOf = (ci: number) => config.validations[headers[ci]] ?? [];
+  const rulesByCol = useMemo(() => config.rules.map((r) => ({ ...r, ci: headers.indexOf(r.header) })).filter((r) => r.ci >= 0), [config.rules, headers]);
+  const rowColor = (r: Cell[]) => rulesByCol.find((x) => x.row && matchCond(r[x.ci], x))?.color;
+  const cellColor = (r: Cell[], ci: number) => rulesByCol.find((x) => !x.row && x.ci === ci && matchCond(r[ci], x))?.color;
+  const [panel, setPanel] = useState<null | 'rules' | 'views'>(null);
+  const [ruleDraft, setRuleDraft] = useState<Rule>({ header: '', op: 'eq', a: '', color: RULE_COLORS[0], row: true });
+  const [viewName, setViewName] = useState('');
+  const currentViewState = (): SavedView['state'] => ({
+    sort: sort ? { h: headers[sort.col], dir: sort.dir } : null,
+    hidden: Object.fromEntries(Object.entries(hidden).filter(([, v]) => v.size).map(([ci, v]) => [headers[Number(ci)], [...v]])),
+    only: Object.fromEntries(Object.entries(only).map(([ci, v]) => [headers[Number(ci)], [...v]])),
+    cond: Object.fromEntries(Object.entries(cond).map(([ci, v]) => [headers[Number(ci)], v])),
+    hiddenCols: hiddenCols.map((ci) => headers[ci]),
+  });
+  const applyView = (st: SavedView['state']) => {
+    const idx = (h: string) => headers.indexOf(h);
+    const byIdx = <T,>(o: Record<string, T> | undefined) => Object.fromEntries(Object.entries(o ?? {}).map(([h, v]) => [idx(h), v] as const).filter(([i]) => i >= 0)) as Record<number, T>;
+    setView({
+      sort: st.sort && idx(st.sort.h) >= 0 ? { col: idx(st.sort.h), dir: st.sort.dir } : null,
+      hidden: Object.fromEntries(Object.entries(byIdx(st.hidden)).map(([k, v]) => [k, new Set(v)])),
+      only: Object.fromEntries(Object.entries(byIdx(st.only)).map(([k, v]) => [k, new Set(v)])),
+      cond: byIdx(st.cond),
+      hiddenCols: (st.hiddenCols ?? []).map(idx).filter((i) => i >= 0),
+    });
+    setPanel(null);
+  };
+
+  // ---- Centang baris (klik nomor baris) untuk aksi massal ----
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const pickedList = [...picked].filter((i) => i < allRows.length);
+  const togglePick = (i: number) => setPicked((x) => { const n = new Set(x); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  const allPicked = rows.length > 0 && rows.every(({ i }) => picked.has(i));
 
   const pickFiles = (row: number, col: number) => {
     uploadTarget.current = { row, col };
@@ -520,7 +726,7 @@ export default function SheetGrid({
 
   const cellBase: React.CSSProperties = {
     borderRight: `1px solid ${GRID}`, borderBottom: `1px solid ${GRID}`, padding: '6px 10px',
-    whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px', fontSize: '0.8rem', color: '#202124',
+    whiteSpace: prefs.wrap ? 'normal' : 'nowrap', wordBreak: prefs.wrap ? 'break-word' : undefined, overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '280px', fontSize: '0.8rem', color: '#202124',
   };
   const rowNoStyle: React.CSSProperties = {
     ...cellBase, position: 'sticky', left: 0, zIndex: 1, width: ROW_NO_W, minWidth: ROW_NO_W, textAlign: 'center',
@@ -533,6 +739,19 @@ export default function SheetGrid({
     const kind = kindOf?.(col);
     const editable = canEdit?.(row, col);
     const busy = saving === `${row}:${col}`;
+    if (editing && editing.row === row && editing.col === col && optionsOf(col).length && !editing.value.startsWith('=')) {
+      const opts = optionsOf(col);
+      return (
+        <select autoFocus value={opts.includes(editing.value) ? editing.value : ''} aria-label={`Pilih ${headers[col]}`}
+          onChange={(e) => { const value = e.target.value; setEditing(null); focusGrid(); if (value !== rawOf(row, col)) void writeCells([{ i: row, ci: col, value }]); }}
+          onBlur={() => setEditing(null)} onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(null); focusGrid(); } }} onClick={(e) => e.stopPropagation()}
+          style={{ width: '100%', minWidth: '140px', border: '2px solid #1a73e8', borderRadius: '2px', padding: '2px 4px', fontSize: '0.8rem', background: 'white' }}>
+          <option value="">(kosong)</option>
+          {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+          {editing.value && !opts.includes(editing.value) && <option value={editing.value}>{editing.value} (di luar pilihan)</option>}
+        </select>
+      );
+    }
     if (editing && editing.row === row && editing.col === col) {
       return (
         <input
@@ -554,8 +773,21 @@ export default function SheetGrid({
               if (e.key === 'ArrowUp') { e.preventDefault(); setSugIdx((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
               if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); acceptSuggestion(suggestions[Math.min(sugIdx, suggestions.length - 1)].name); return; }
             }
-            if (e.key === 'Enter') { e.preventDefault(); void commit(); }
-            if (e.key === 'Escape') setEditing(null);
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && box && (box.p1 > box.p0 || box.c1 > box.c0)) {
+              e.preventDefault();
+              const value = editing.value;
+              setEditing(null); focusGrid();
+              void writeCells(boxCells().map((x) => ({ ...x, value })));
+              return;
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              const p = rows.findIndex((x) => x.i === editing.row), c = visCols.indexOf(editing.col);
+              void commit();
+              if (p >= 0 && c >= 0) { const b: [number, number] = [Math.min(rows.length - 1, p + 1), c]; setSel({ a: b, b }); }
+              focusGrid();
+            }
+            if (e.key === 'Escape') { setEditing(null); focusGrid(); }
           }}
           onClick={(e) => e.stopPropagation()}
           style={{ width: '100%', minWidth: '160px', border: '2px solid #1a73e8', borderRadius: '2px', padding: '3px 6px', fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit' }}
@@ -643,6 +875,13 @@ export default function SheetGrid({
             canReset={Boolean(activeFilters.length || sort || hiddenCols.length)}
             onReset={() => { setMenu(null); setView(EMPTY_VIEW); }} />
           {wide && <FreezeControl freeze={freeze} onChange={setFreeze} maxCols={visCols.length} />}
+          {configKey && (<>
+            <button type="button" onClick={() => setPanel(panel === 'views' ? null : 'views')} title="Tampilan tersimpan (filter/urutan/kolom), dipakai bersama tim" style={{ ...toolBtn, background: panel === 'views' ? '#e1e0ff' : 'white' }}><Bookmark size={15} /> Tampilan</button>
+            <button type="button" onClick={() => setPanel(panel === 'rules' ? null : 'rules')} title="Warna otomatis sesuai isi sel" style={{ ...toolBtn, background: panel === 'rules' || config.rules.length ? '#e1e0ff' : 'white' }}><Paintbrush size={15} /> Warna{config.rules.length ? ` (${config.rules.length})` : ''}</button>
+          </>)}
+          <button type="button" onClick={() => setPrefs({ wrap: !prefs.wrap })} aria-pressed={prefs.wrap} title="Teks panjang dibungkus ke baris berikutnya"
+            style={{ ...toolBtn, background: prefs.wrap ? '#e1e0ff' : 'white' }}><WrapText size={15} /> Wrap</button>
+          <button type="button" onClick={exportCsv} title="Unduh baris & kolom yang sedang tampil (sesuai filter) sebagai CSV" style={toolBtn}><Download size={15} /> CSV</button>
           <div role="group" aria-label="Zoom tabel" style={{ display: 'flex', alignItems: 'center', height: '36px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', overflow: 'hidden' }}>
             <button type="button" onClick={() => stepZoom(-1)} disabled={zoom <= ZOOMS[0]} aria-label="Perkecil tabel" title="Perkecil (Cmd/Ctrl + scroll)" style={zoomBtn}><ZoomOut size={15} /></button>
             <button type="button" onClick={() => setZoom(1)} title="Kembali ke 100%" style={{ ...zoomBtn, width: '48px', fontSize: '0.75rem', fontWeight: 700 }}>{Math.round(zoom * 100)}%</button>
@@ -672,14 +911,67 @@ export default function SheetGrid({
 
       <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
 
-      <div ref={scrollRef} style={{ background: 'white', border: `1px solid ${GRID}`, borderRadius: '10px', overflow: 'auto', maxHeight: maxHeight ?? 'calc(100vh - 300px)', minHeight: '240px' }}>
+      {panel === 'views' && (
+        <div style={panelBox}>
+          <p style={{ fontWeight: 700, marginBottom: '6px' }}>Tampilan tersimpan <span style={{ fontWeight: 400, color: '#777683' }}>· filter, urutan & kolom tersembunyi, dipakai bersama tim</span></p>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+            {config.views.length === 0 && <span style={{ color: '#9a99a6' }}>Belum ada tampilan tersimpan.</span>}
+            {config.views.map((v) => (
+              <span key={v.name} style={{ display: 'inline-flex', alignItems: 'center', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white' }}>
+                <button type="button" onClick={() => applyView(v.state)} style={{ background: 'none', border: 'none', padding: '4px 4px 4px 10px', cursor: 'pointer', color: '#6728e4', fontWeight: 700, fontSize: '0.78rem' }}>{v.name}</button>
+                <button type="button" aria-label={`Hapus tampilan ${v.name}`} onClick={() => void saveConfig({ views: config.views.filter((x) => x.name !== v.name) })} style={{ background: 'none', border: 'none', padding: '4px 8px 4px 2px', cursor: 'pointer', color: '#9a99a6', display: 'flex' }}><X size={12} /></button>
+              </span>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Nama tampilan, mis. Belum posting" aria-label="Nama tampilan" style={{ ...panelInput, flex: 1 }} />
+            <button type="button" disabled={!viewName.trim()} onClick={() => { const name = viewName.trim(); void saveConfig({ views: [...config.views.filter((x) => x.name !== name), { name, state: currentViewState() }] }); setViewName(''); }}
+              style={{ ...panelBtn, opacity: viewName.trim() ? 1 : 0.5 }}>Simpan tampilan sekarang</button>
+          </div>
+        </div>
+      )}
+      {panel === 'rules' && (
+        <div style={panelBox}>
+          <p style={{ fontWeight: 700, marginBottom: '6px' }}>Warna otomatis <span style={{ fontWeight: 400, color: '#777683' }}>· aturan pertama yang cocok yang dipakai, berlaku untuk seluruh tim</span></p>
+          {config.rules.map((r, k) => (
+            <div key={k} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 0' }}>
+              <span style={{ width: 16, height: 16, borderRadius: 4, background: r.color, border: `1px solid ${GRID}` }} />
+              <span style={{ flex: 1 }}>{r.row ? 'Baris' : 'Sel'} kalau <b>{r.header}</b> {COND_OPS.find((o) => o.op === r.op)?.label.toLowerCase()} {r.a}{r.b ? ` – ${r.b}` : ''}</span>
+              <button type="button" aria-label="Hapus aturan" onClick={() => void saveConfig({ rules: config.rules.filter((_, j) => j !== k) })} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ba1a1a', display: 'flex' }}><X size={14} /></button>
+            </div>
+          ))}
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', marginTop: '6px' }}>
+            <select value={ruleDraft.header} onChange={(e) => setRuleDraft({ ...ruleDraft, header: e.target.value })} aria-label="Kolom" style={panelInput}>
+              <option value="">Pilih kolom…</option>
+              {headers.map((h) => <option key={h} value={h}>{h}</option>)}
+            </select>
+            <select value={ruleDraft.op} onChange={(e) => setRuleDraft({ ...ruleDraft, op: e.target.value as CondOp })} aria-label="Kondisi" style={panelInput}>
+              {COND_OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}
+            </select>
+            {(COND_OPS.find((o) => o.op === ruleDraft.op)?.args ?? 1) >= 1 && <input value={ruleDraft.a} onChange={(e) => setRuleDraft({ ...ruleDraft, a: e.target.value })} placeholder="Nilai" aria-label="Nilai" style={{ ...panelInput, width: '110px' }} />}
+            {COND_OPS.find((o) => o.op === ruleDraft.op)?.args === 2 && <input value={ruleDraft.b ?? ''} onChange={(e) => setRuleDraft({ ...ruleDraft, b: e.target.value })} placeholder="Sampai" aria-label="Nilai kedua" style={{ ...panelInput, width: '90px' }} />}
+            {RULE_COLORS.map((c) => <button key={c} type="button" aria-label={`Warna ${c}`} onClick={() => setRuleDraft({ ...ruleDraft, color: c })} style={{ width: 22, height: 22, borderRadius: 6, background: c, border: ruleDraft.color === c ? '2px solid #6728e4' : `1px solid ${GRID}`, cursor: 'pointer' }} />)}
+            <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><input type="checkbox" checked={ruleDraft.row} onChange={(e) => setRuleDraft({ ...ruleDraft, row: e.target.checked })} /> seluruh baris</label>
+            <button type="button" disabled={!ruleDraft.header} onClick={() => { void saveConfig({ rules: [...config.rules, ruleDraft] }); setRuleDraft({ ...ruleDraft, a: '', b: undefined }); }} style={{ ...panelBtn, opacity: ruleDraft.header ? 1 : 0.5 }}>Tambah aturan</button>
+          </div>
+        </div>
+      )}
+      {bulkActions && pickedList.length > 0 && (
+        <div role="region" aria-label="Aksi baris terpilih" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', padding: '8px 12px', marginBottom: '8px', borderRadius: '10px', background: '#f0eeff', fontFamily: 'var(--font-display)', fontSize: '0.8rem', color: '#191c20' }}>
+          <b>{pickedList.length} baris dipilih</b>
+          {bulkActions(pickedList, () => setPicked(new Set()))}
+          <button type="button" onClick={() => setPicked(new Set())} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#6728e4', cursor: 'pointer', fontWeight: 700, fontSize: '0.78rem' }}>Batal pilih</button>
+        </div>
+      )}
+      <div ref={scrollRef} tabIndex={0} onKeyDown={onGridKey} onPaste={onGridPaste} aria-label="Tabel (panah = pindah sel, Enter = edit, Ctrl+C/V = salin/tempel, Ctrl+D = isi ke bawah)"
+        style={{ background: 'white', border: `1px solid ${GRID}`, borderRadius: '10px', overflow: 'auto', maxHeight: maxHeight ?? 'calc(100vh - 300px)', minHeight: '240px', outline: 'none' }}>
         <table style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: `${100 / zoom}%`, fontFamily: 'Arial, Helvetica, sans-serif', zoom }}>
           <thead ref={theadRef} style={{ position: 'sticky', top: 0, zIndex: 6 }}>
             <tr>
               <th style={{ ...rowNoStyle, zIndex: 3 }} />
               {visCols.map((ci) => (
                 <th key={ci} ref={(el) => { if (el) letterRefs.current.set(ci, el); else letterRefs.current.delete(ci); }}
-                  style={{ ...cellBase, background: HEAD_BG, color: '#5f6368', fontWeight: 400, fontSize: '0.72rem', textAlign: 'center', padding: '3px 10px', ...colStick(ci, 3) }}>
+                  style={{ ...cellBase, background: HEAD_BG, color: '#5f6368', fontWeight: 400, fontSize: '0.72rem', textAlign: 'center', padding: '3px 10px', ...colW(ci), ...colStick(ci, 3) }}>
                   {colLetter(ci)}
                 </th>
               ))}
@@ -687,7 +979,12 @@ export default function SheetGrid({
               {rowAction && <th style={{ ...cellBase, background: HEAD_BG }} />}
             </tr>
             <tr>
-              <th style={{ ...rowNoStyle, zIndex: 3 }}>1</th>
+              <th style={{ ...rowNoStyle, zIndex: 3 }}>
+                {bulkActions ? (
+                  <input type="checkbox" checked={allPicked} aria-label="Pilih semua baris yang tampil"
+                    onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map(({ i }) => i)))} style={{ accentColor: '#6728e4' }} />
+                ) : 1}
+              </th>
               {visCols.map((ci) => {
                 const h = headers[ci];
                 const on = isFiltered(ci) || sort?.col === ci;
@@ -700,7 +997,7 @@ export default function SheetGrid({
                     onDrop={drag ? (e) => { e.preventDefault(); dropColumn(ci); } : undefined}
                     onDragEnd={() => setDrag(null)}
                     style={{
-                      ...cellBase, background: drag?.from === ci ? '#e4dbfb' : '#f3f0ff', fontWeight: 700, textAlign: 'left', ...colStick(ci, 3),
+                      ...cellBase, position: 'relative', background: drag?.from === ci ? '#e4dbfb' : '#f3f0ff', fontWeight: 700, textAlign: 'left', ...colW(ci), ...colStick(ci, 3),
                       ...(onMoveColumn ? { cursor: 'grab' } : {}),
                       // Garis tujuan: kiri kalau digeser ke kiri, kanan kalau ke kanan
                       ...(drag && drag.over === ci && drag.from !== ci ? { boxShadow: `inset ${drag.from > ci ? 3 : -3}px 0 0 #6728e4` } : {}),
@@ -714,6 +1011,9 @@ export default function SheetGrid({
                         {isFiltered(ci) ? <ListFilter size={13} /> : <SortIcon size={13} />}
                       </button>
                     </div>
+                    <span role="separator" aria-label={`Ubah lebar kolom ${h}`} title="Tarik untuk ubah lebar, klik 2x untuk kembali otomatis"
+                      onMouseDown={(e) => startResize(ci, e)} onDoubleClick={() => { const w = { ...prefs.widths }; delete w[ci]; setPrefs({ widths: w }); }}
+                      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: '6px', cursor: 'col-resize' }} />
                   </th>
                 );
               })}
@@ -740,13 +1040,21 @@ export default function SheetGrid({
             ) : rows.map(({ r, i, no }, p) => {
               const isSel = selected === no;
               const mark = highlightRow?.(i);
-              const bg = isSel ? '#e8f0fe' : mark ? '#fbf8ff' : 'white';
+              const rowTint = rulesByCol.length ? rowColor(r) : undefined;
+              const bg = isSel ? '#e8f0fe' : mark ? '#fbf8ff' : rowTint ?? 'white';
               return (
                 <tr key={i} ref={(el) => { bodyRowRefs.current[p] = el; }} onClick={(e) => { if (onRowClick) onRowClick(i, e); else setSelected(isSel ? null : no); }} style={onRowClick ? { cursor: 'pointer' } : undefined}>
-                  <td style={{ ...rowNoStyle, background: isSel ? '#d3e3fd' : mark ? '#e9e1ff' : HEAD_BG, color: isSel ? '#0b57d0' : mark ? '#6728e4' : '#5f6368', fontWeight: mark ? 700 : 400, ...(p < frozenRowCount ? { ...rowStick(p), zIndex: 5 } : {}) }}>{no}</td>
-                  {visCols.map((ci) => {
+                  <td onClick={bulkActions ? (e) => { e.stopPropagation(); togglePick(i); } : undefined} title={bulkActions ? 'Klik untuk pilih baris (aksi massal)' : undefined}
+                    style={{ ...rowNoStyle, cursor: bulkActions ? 'pointer' : undefined, background: picked.has(i) ? '#c9b6f7' : isSel ? '#d3e3fd' : mark ? '#e9e1ff' : HEAD_BG, color: isSel ? '#0b57d0' : mark ? '#6728e4' : '#5f6368', fontWeight: mark || picked.has(i) ? 700 : 400, ...(p < frozenRowCount ? { ...rowStick(p), zIndex: 5 } : {}) }}>
+                    {bulkActions ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}><input type="checkbox" readOnly checked={picked.has(i)} tabIndex={-1} style={{ accentColor: '#6728e4', pointerEvents: 'none' }} />{no}</span> : no}
+                  </td>
+                  {visCols.map((ci, cpos) => {
                     const v = r[ci] ?? '';
                     const editable = canEdit?.(i, ci);
+                    const selected = inBox(p, cpos);
+                    const active = sel?.b[0] === p && sel.b[1] === cpos;
+                    const dup = prefs.dup.includes(ci) && isDup(ci, v);
+                    const tint = cellColor(r, ci) ?? rowTint;
                     const custom = customCell?.(i, ci, v);
                     const isEditingHere = editing?.row === i && editing.col === ci;
                     const refHit = refCells.has(`${ci}:${no}`) && !isEditingHere;
@@ -756,10 +1064,12 @@ export default function SheetGrid({
                         onMouseEnter={editable || custom !== undefined ? undefined : (e) => showTip(e, String(v))}
                         onMouseLeave={() => setTip(null)}
                         // Saat mengetik rumus, klik sel lain menyisipkan referensinya (tidak menutup editor)
-                        onMouseDown={isFormulaEdit && !isEditingHere ? (e) => { e.preventDefault(); e.stopPropagation(); insertRef(ci, no, e.shiftKey); } : undefined}
-                        onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable ? (e) => { e.stopPropagation(); startEdit(i, ci); } : undefined}
+                        data-cell={`${p}:${cpos}`}
+                        onMouseDown={isFormulaEdit && !isEditingHere ? (e) => { e.preventDefault(); e.stopPropagation(); insertRef(ci, no, e.shiftKey); }
+                          : isEditingHere ? undefined : (e) => { if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: [p, cpos] }); } else setSel({ a: [p, cpos], b: [p, cpos] }); if (!editable) focusGrid(); }}
+                        onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable ? (e) => { e.stopPropagation(); if (!e.shiftKey) startEdit(i, ci); else focusGrid(); } : undefined}
                         title={errMsg ?? (formulaAt?.(i, ci) ? `Rumus: ${formulaAt(i, ci)}` : undefined)}
-                        style={{ ...cellBase, background: refHit ? '#dbe8fd' : editable && !isSel ? '#fffdf2' : bg, cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
+                        style={{ ...cellBase, ...colW(ci), background: refHit ? '#dbe8fd' : selected && !active ? '#e8f0fe' : dup ? '#fde7c9' : tint ?? (editable && !isSel ? '#fffdf2' : bg), cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit || active ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
                         {custom ?? (canEdit ? renderEditableCell(i, ci, v) : renderCell(v, headers[ci]))}
                       </td>
                     );
@@ -780,7 +1090,7 @@ export default function SheetGrid({
                   const op = agg[ci];
                   const values = op ? rows.map(({ r }) => r[ci]) : [];
                   return (
-                    <td key={ci} style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff', padding: '2px 4px', ...colStick(ci, 3) }}>
+                    <td key={ci} style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff', padding: '2px 4px', ...colW(ci), ...colStick(ci, 3) }}>
                       <select value={op ?? ''} onChange={(e) => setAgg(ci, e.target.value as AggOp | '')} aria-label={`Ringkasan kolom ${headers[ci]}`}
                         title="Pilih ringkasan kolom (dihitung dari baris yang tampil)"
                         style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.75rem', fontWeight: op ? 700 : 400, color: op ? '#202124' : '#9a99a6', cursor: 'pointer', textAlign: numericCols.has(ci) ? 'right' : 'left' }}>
@@ -836,6 +1146,9 @@ export default function SheetGrid({
             setSelected(null); setMenu(null);
           }}
           onHideColumn={() => { toggleCol(menu.col); setMenu(null); }}
+          validation={configKey && canEdit ? { options: optionsOf(menu.col), onSave: (options) => { const v = { ...config.validations }; if (options.length) v[headers[menu.col]] = options; else delete v[headers[menu.col]]; void saveConfig({ validations: v }); setMenu(null); } } : undefined}
+          dupOn={prefs.dup.includes(menu.col)}
+          onToggleDup={() => { setPrefs({ dup: prefs.dup.includes(menu.col) ? prefs.dup.filter((c) => c !== menu.col) : [...prefs.dup, menu.col] }); setMenu(null); }}
           onFreezeHere={wide ? () => { setFreeze({ ...freeze, cols: visCols.indexOf(menu.col) + 1 }); setMenu(null); } : undefined}
           onUnfreeze={wide && frozenCols.length ? () => { setFreeze({ ...freeze, cols: 0 }); setMenu(null); } : undefined}
           onClose={() => setMenu(null)}
