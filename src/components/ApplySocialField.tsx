@@ -17,10 +17,13 @@ interface Props {
   followers?: string;
   /** Tanpa onChange = preview read-only (builder admin) */
   onChange?: (patch: Partial<{ username: string; followers: string }>) => void;
+  /** Threads (kalau diaktifkan admin): field Recent Views di samping followers */
+  recentViews?: string;
+  onRecentViews?: (v: string) => void;
 }
 
 /** Kartu username (dengan prefix link profil) + followers per platform, tampilan sama dengan KOLRegister. */
-export default function ApplySocialField({ platform, minFollowers, username = '', followers = '', onChange }: Props) {
+export default function ApplySocialField({ platform, minFollowers, username = '', followers = '', onChange, recentViews, onRecentViews }: Props) {
   const { icon: Icon, color } = ICONS[platform] ?? { icon: AtSign, color: '#464652' };
   const name = PLATFORM_LABELS[platform] ?? platform;
   const min = Number(minFollowers) || 0;
@@ -30,7 +33,7 @@ export default function ApplySocialField({ platform, minFollowers, username = ''
         <Icon size={18} color={color} />
         <p style={{ fontFamily: font, fontWeight: 700, color, fontSize: '0.9rem' }}>{name} *</p>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr', gap: '10px' }} className="form-2col">
+      <div style={{ display: 'grid', gridTemplateColumns: recentViews !== undefined ? '1.5fr 1fr 1fr' : '1.7fr 1fr', gap: '10px' }} className="form-2col">
         <div>
           <span style={label}>Username</span>
           <div style={box}>
@@ -61,6 +64,15 @@ export default function ApplySocialField({ platform, minFollowers, username = ''
             />
           </div>
         </div>
+        {recentViews !== undefined && (
+          <div>
+            <span style={label}>Recent Views</span>
+            <div style={box}>
+              <input aria-label={`Recent views ${name}`} type="number" min={0} inputMode="numeric" value={recentViews}
+                onChange={(e) => onRecentViews?.(e.target.value)} placeholder="5000" style={bare} />
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

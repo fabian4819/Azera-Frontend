@@ -22,7 +22,7 @@ interface CampaignInfo {
   customFields?: CustomField[];
   applyFields?: ApplyFields;
   picOptions?: PicOption[];
-  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined> };
+  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined>; threadsRecentViews?: boolean };
 }
 
 const inputStyle: React.CSSProperties = {
@@ -116,7 +116,8 @@ export default function CampaignApply() {
   const [uploadError, setUploadError] = useState<Record<string, string>>({});
   const [socials, setSocials] = useState<Record<string, { username: string; followers: string }>>(draft.socials ?? {});
   const [buzzerAccounts, setBuzzerAccounts] = useState<Record<string, SocialDraft[]>>(draft.buzzerAccounts ?? {});
-  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts });
+  const [recentViews, setRecentViews] = useState<string>(draft.recentViews ?? '');
+  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts, recentViews });
   useEffect(() => {
     if (submitted) return;
     try { localStorage.setItem(draftKey, draftJson); } catch { /* storage penuh/diblokir: draft dilewati */ }
@@ -193,6 +194,7 @@ export default function CampaignApply() {
   const nicheOptions = campaign?.criteria?.niches?.length ? campaign.criteria.niches : NICHES;
   // Provinsi & kota cuma ditanya kalau campaign punya kriteria provinsi/kota
   const askDomicile = (campaign?.criteria?.provinces?.length ?? 0) + (campaign?.criteria?.cities?.length ?? 0) > 0;
+  const askRecentViews = !isBuzzer && Boolean(campaign?.criteria?.threadsRecentViews) && platforms.includes('threads');
   const minFollowers = (p: string) => campaign?.criteria?.minFollowersByPlatform?.[p];
   const setSocial = (platform: string, patch: Partial<{ username: string; followers: string }>) =>
     setSocials((prev) => ({ ...prev, [platform]: { ...{ username: '', followers: '' }, ...prev[platform], ...patch } }));
@@ -262,6 +264,10 @@ export default function CampaignApply() {
       setSubmitError(`Username & jumlah followers ${PLATFORM_LABELS[missingSocial] ?? missingSocial} wajib diisi.`);
       return;
     }
+    if (askRecentViews && recentViews === '') {
+      setSubmitError('Recent views Threads wajib diisi.');
+      return;
+    }
     if (showPic && !picUserId) {
       setSubmitError('PIC wajib dipilih.');
       return;
@@ -295,6 +301,7 @@ export default function CampaignApply() {
         picUserId: showPic ? picUserId : undefined,
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
+        ...(askRecentViews ? { threadsRecentViews: Number(recentViews) } : {}),
       });
       try { localStorage.removeItem(draftKey); } catch { /* abaikan */ }
       setSubmitted(true);
@@ -486,7 +493,8 @@ export default function CampaignApply() {
                     {isBuzzer ? (
                       <BuzzerSocialField platform={p} max={buzzerMax[p]} minFollowers={minFollowers(p)} accounts={buzzerAccounts[p] ?? [{ username: '', followers: '' }]} onChange={(list) => setBuzzerAccounts((prev) => ({ ...prev, [p]: list }))} />
                     ) : (
-                      <ApplySocialField platform={p} minFollowers={minFollowers(p)} username={socials[p]?.username} followers={socials[p]?.followers} onChange={(patch) => setSocial(p, patch)} />
+                      <ApplySocialField platform={p} minFollowers={minFollowers(p)} username={socials[p]?.username} followers={socials[p]?.followers} onChange={(patch) => setSocial(p, patch)}
+                        {...(p === 'threads' && askRecentViews ? { recentViews, onRecentViews: setRecentViews } : {})} />
                     )}
                   </div>
                 );

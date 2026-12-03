@@ -74,7 +74,7 @@ const Pill = ({ label, selected, onClick }: { label: string; selected: boolean; 
 const DRAFT_KEY = 'admin:campaign-new-draft';
 type Draft = {
   brandName: string; name: string; objective: string; selectedNiches: string[]; minFollowers: Record<string, string>;
-  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; buzzer: BuzzerDraft;
+  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; buzzer: BuzzerDraft;
   type: 'online' | 'offline'; approvalFlow: ApprovalFlow; eventLocation: string; eventDate: string; eventTimeWindow: string;
   creatorFee: string; feeNote: string; picFee: string; mgFee: string; benefits: string; requirements: string; sow: string;
   infoLink: string; step: 1 | 2; customFields: CustomField[]; applyFields: ApplyFields; picIds: string[];
@@ -104,6 +104,7 @@ export default function CampaignNew() {
   const [cityIds, setCityIds] = useState<string[]>(draft.cityIds ?? []);
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(draft.selectedPlatforms ?? []);
   const [avgMetrics, setAvgMetrics] = useState(draft.avgMetrics ?? true);
+  const [threadsRecentViews, setThreadsRecentViews] = useState(draft.threadsRecentViews ?? false);
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(draft.buzzer ?? null);
   const [type, setType] = useState<'online' | 'offline'>(draft.type ?? 'online');
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(draft.approvalFlow ?? 'two_step');
@@ -148,7 +149,7 @@ export default function CampaignNew() {
   const cityOptions = provinceIds.flatMap((pid) => (citiesByProvince[pid] || []).map((c) => ({ id: c.id, label: c.name, sub: provinceName(pid) })));
   const cityName = (id: string) => cityOptions.find((c) => c.id === id)?.label || '';
 
-  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
+  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, threadsRecentViews, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
   const snapshotJson = JSON.stringify(snapshot);
   useEffect(() => {
     if (created) return;
@@ -203,6 +204,7 @@ export default function CampaignNew() {
           cities: cityIds.map(cityName).filter(Boolean),
           platforms: selectedPlatforms,
           avgMetrics,
+          threadsRecentViews: selectedPlatforms.includes('threads') && threadsRecentViews,
           buzzerMax: buzzerMaxFrom(buzzer, selectedPlatforms),
         },
         type,
@@ -407,6 +409,10 @@ export default function CampaignNew() {
               <input type="checkbox" checked={avgMetrics} onChange={(e) => setAvgMetrics(e.target.checked)} style={{ accentColor: '#6728e4', width: '16px', height: '16px' }} />
               Tampilkan kolom Avg Views, Avg Likes & Avg Comments di sheet Listing / Pendaftar
             </label>
+            {selectedPlatforms.includes('threads') && <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontFamily: "var(--font-display)", fontSize: '0.82rem', color: '#191c20', cursor: 'pointer', marginTop: '6px' }}>
+              <input type="checkbox" checked={threadsRecentViews} onChange={(e) => setThreadsRecentViews(e.target.checked)} style={{ accentColor: '#6728e4', width: '16px', height: '16px' }} />
+              Threads: tanya Recent Views di form Apply (di samping followers, wajib diisi)
+            </label>}
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }} className="form-2col">

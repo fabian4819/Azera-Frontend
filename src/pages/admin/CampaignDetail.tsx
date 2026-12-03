@@ -25,7 +25,7 @@ import CustomFormBuilder, { type CustomField, type ApplyFields } from './CustomF
 interface Campaign {
   _id: string; name: string; objective: string; briefContent?: string; deliverables: string[];
   briefCampaign?: { blocks: { kind: 'text' | 'file' | 'image' | 'video' | 'link'; content: string }[]; filledBy: 'admin' | 'client'; updatedAt: string };
-  budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; buzzerMax?: Record<string, number | undefined> };
+  budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; threadsRecentViews?: boolean; buzzerMax?: Record<string, number | undefined> };
   status: string; workflowStage: string; applyOpen: boolean; applySlug: string; waGroupLink?: string;
   waGroupJid?: string; doneInsightAt?: string; paymentDueAt?: string;
   customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string; spreadsheetId?: string; driveFolderId?: string;
@@ -646,6 +646,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
     Object.fromEntries(Object.entries(c.criteria.minFollowersByPlatform || {}).map(([k, v]) => [k, v != null ? String(v) : ''])),
   );
   const [avgMetrics, setAvgMetrics] = useState(c.criteria.avgMetrics !== false);
+  const [threadsRecentViews, setThreadsRecentViews] = useState(c.criteria.threadsRecentViews === true);
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(buzzerDraftFrom(c.criteria.buzzerMax));
   const [niches, setNiches] = useState<string[]>(c.criteria.niches || []);
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(c.approvalFlow ?? 'two_step');
@@ -668,7 +669,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
         eventDetails: { location: visitLocation.trim(), date: visitDate || null, timeWindow: visitTime.trim() },
         approvalFlow,
         criteria: {
-          ...c.criteria, platforms, niches, avgMetrics, buzzerMax: buzzerMaxFrom(buzzer, platforms),
+          ...c.criteria, platforms, niches, avgMetrics, threadsRecentViews: platforms.includes('threads') && threadsRecentViews, buzzerMax: buzzerMaxFrom(buzzer, platforms),
           minFollowersByPlatform: Object.fromEntries(platforms.map((p) => [p, numOrUndef(minFollowers[p] || '')])),
         },
       };
@@ -751,6 +752,10 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
             <input type="checkbox" checked={avgMetrics} onChange={(e) => setAvgMetrics(e.target.checked)} style={{ accentColor: '#6728e4', width: '16px', height: '16px' }} />
             Tampilkan kolom Avg Views, Avg Likes & Avg Comments di sheet Listing / Pendaftar
           </label>}
+          {platforms.includes('threads') && <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontFamily: "var(--font-display)", fontSize: '0.82rem', color: '#191c20', cursor: 'pointer', marginTop: '6px' }}>
+              <input type="checkbox" checked={threadsRecentViews} onChange={(e) => setThreadsRecentViews(e.target.checked)} style={{ accentColor: '#6728e4', width: '16px', height: '16px' }} />
+              Threads: tanya Recent Views di form Apply (di samping followers, wajib diisi)
+            </label>}
           <BuzzerSettings platforms={platforms} value={buzzer} onChange={setBuzzer} />
         </div>
       ))}
