@@ -732,3 +732,7 @@ body:has(.page-pitch) .footer-stage { --stage-top: var(--pitch-seam); }
    menyusut. Setel angka ini kalau potongannya kurang/kelebihan. */
 .ig-embed-crop { overflow: hidden; }
 .ig-embed-crop iframe.instagram-media { margin-bottom: -40px !important; }
+
+/* Link di SheetGrid: yang sudah pernah dibuka berubah ungu (riwayat browser), seperti Google Sheets */
+a.sheet-link { color: #1a73e8; }
+a.sheet-link:visited { color: #7b1fa2; }

@@ -24,7 +24,6 @@ const colLetter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) :
 // Kolom nomor WhatsApp (bukan "Balasan WA"): sel jadi link chat wa.me
 const isWaHeader = (h?: string) => !!h && /^(no\.? ?)?(whatsapp|wa)\b|wa back ?up/i.test(h.trim()) && !/balasan/i.test(h);
 
-const linkStyle: React.CSSProperties = { color: '#1a73e8' };
 const isImageUrl = (u: string) => /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u) || /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u);
 /** Thumbnail kecil dari Cloudinary (hemat kuota & cepat), URL lain apa adanya */
 const thumbUrl = (u: string) => u.replace(/(res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, '$1c_fill,w_64,h_64,q_auto/');
@@ -35,7 +34,7 @@ const panelBtn: React.CSSProperties = { height: '32px', padding: '0 12px', borde
 const toolBtn: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: '5px', height: '36px', padding: '0 10px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', color: '#464652', cursor: 'pointer', fontFamily: 'var(--font-display)', fontSize: '0.78rem', fontWeight: 600 };
 const zoomBtn: React.CSSProperties = { height: '100%', width: '32px', border: 'none', background: 'none', cursor: 'pointer', color: '#464652', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' };
 const extLink = (href: string, text: string, key?: number) => (
-  <a key={key} href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={linkStyle}>{text}</a>
+  <a key={key} href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="sheet-link">{text}</a>
 );
 
 function renderCell(v: Cell, header?: string) {
@@ -263,6 +262,8 @@ interface SheetGridProps {
   onMoveColumn?: (from: number, to: number) => void;
   /** Aksi massal untuk baris yang dicentang (klik nomor baris), mis. Approve / tandai Lunas. Index asli. */
   bulkActions?: (rows: number[], clear: () => void) => ReactNode;
+  /** Cari = tandai sel yang cocok (Enter = lompat ke berikutnya) tanpa menyembunyikan baris, seperti Ctrl+F Sheets */
+  searchHighlight?: boolean;
 }
 
 function errorMessage(err: unknown): string {
@@ -299,7 +300,7 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
   headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, footer, maxHeight,
-  columnMenu, headerIcon, addColumnMenu, customCell, storageKey, configKey, activity, onRowClick, onMoveColumn, bulkActions,
+  columnMenu, headerIcon, addColumnMenu, customCell, storageKey, configKey, activity, onRowClick, onMoveColumn, bulkActions, searchHighlight,
 }: SheetGridProps) {
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
   // Di HP, kolom nama + aksi yang sticky menutup hampir seluruh layar → cuma sticky di layar lebar
@@ -320,8 +321,18 @@ export default function SheetGrid({
   };
   // Filter & sort per kolom; `hidden` = nilai yang disembunyikan per index kolom, `hiddenCols` = kolom
   // yang disembunyikan. Semua lewat riwayat supaya salah pencet bisa di-Undo.
-  const [view, setView, undoView, canUndo] = useViewHistory<GridView>(EMPTY_VIEW);
+  // Kolom tersembunyi disimpan di browser per tabel (pakai judul kolom), jadi tetap tersembunyi saat link dibuka lagi
+  const colsKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:hiddenCols`;
+  const [view, setView, undoView, canUndo] = useViewHistory<GridView>((() => {
+    try {
+      const saved: string[] = JSON.parse(localStorage.getItem(colsKey) || '[]');
+      return { ...EMPTY_VIEW, hiddenCols: saved.map((h) => headers.indexOf(h)).filter((i) => i >= 0) };
+    } catch { return EMPTY_VIEW; }
+  })());
   const { sort, hidden, only, hiddenCols } = view;
+  useEffect(() => {
+    try { localStorage.setItem(colsKey, JSON.stringify(hiddenCols.map((ci) => headers[ci]).filter(Boolean))); } catch { /* abaikan */ }
+  }, [colsKey, hiddenCols]); // eslint-disable-line react-hooks/exhaustive-deps
   const { cond } = view;
   const isFiltered = (ci: number) => Boolean(hidden[ci]?.size || only[ci] || cond[ci]);
   // Zoom tabel (ala Sheets), disimpan per tabel di browser; Cmd/Ctrl + scroll di atas tabel juga mengubah zoom
@@ -373,11 +384,11 @@ export default function SheetGrid({
 
   // Nomor baris asli (baris 1 = header, sama dgn sheet) tetap dipakai walau difilter
   const activeFilters = [...Object.entries(hidden).filter(([, s]) => s.size > 0), ...Object.entries(only), ...Object.entries(cond)];
-  const filtered = Boolean(query.trim()) || activeFilters.length > 0;
+  const filtered = Boolean(query.trim() && !searchHighlight) || activeFilters.length > 0;
+  const q = query.trim().toLowerCase();
   const rows = useMemo(() => {
     let out = allRows.map((r, i) => ({ r, i, no: i + 2 }));
-    const q = query.trim().toLowerCase();
-    if (q) out = out.filter(({ r }) => r.some((c) => String(c).toLowerCase().includes(q)));
+    if (q && !searchHighlight) out = out.filter(({ r }) => r.some((c) => String(c).toLowerCase().includes(q)));
     const active = Object.entries(hidden).filter(([, s]) => s.size > 0);
     if (active.length) out = out.filter(({ r }) => active.every(([ci, s]) => !s.has(String(r[Number(ci)] ?? ''))));
     const onlyActive = Object.entries(only);
@@ -386,7 +397,33 @@ export default function SheetGrid({
     if (condActive.length) out = out.filter(({ r }) => condActive.every(([ci, c]) => matchCond(r[Number(ci)], c)));
     if (sort) out = [...out].sort((a, b) => compareCells(a.r[sort.col], b.r[sort.col], sort.dir));
     return out;
-  }, [allRows, query, hidden, only, cond, sort]);
+  }, [allRows, q, searchHighlight, hidden, only, cond, sort]);
+  const isHit = (v: Cell | undefined) => Boolean(searchHighlight && q && String(v ?? '').toLowerCase().includes(q));
+  // Posisi sel yang cocok [baris tampil, kolom tampil], urut baca kiri→kanan, atas→bawah
+  const hits = useMemo(() => {
+    if (!searchHighlight || !q) return [];
+    const out: [number, number][] = [];
+    rows.forEach(({ r }, p) => visCols.forEach((ci, c) => { if (String(r[ci] ?? '').toLowerCase().includes(q)) out.push([p, c]); }));
+    return out;
+  }, [rows, q, searchHighlight, hiddenCols]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Link terakhir yang dibuka (mis. KOL spec cek profil satu-satu): baris-nya ditandai, disimpan di browser
+  const lastLinkKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:lastLink`;
+  const [lastLink, setLastLinkState] = useState(() => { try { return localStorage.getItem(lastLinkKey) || ''; } catch { return ''; } });
+  const onLinkClick = (e: React.MouseEvent) => {
+    const href = (e.target as HTMLElement).closest?.('a.sheet-link')?.getAttribute('href');
+    if (!href) return;
+    setLastLinkState(href);
+    try { localStorage.setItem(lastLinkKey, href); } catch { /* abaikan */ }
+  };
+  const lastLinkRow = useMemo(() => (!lastLink ? -1 : allRows.findIndex((r) => r.some((c, ci) => typeof c === 'string'
+    && (profileUrlFor(headers[ci], c) === lastLink || c.split(/\s+/).some((t) => toUrl(t) === lastLink))))), [lastLink, allRows, headers]);
+  const [hitIdx, setHitIdx] = useState(-1);
+  const jumpHit = (dir: 1 | -1) => {
+    if (!hits.length) return;
+    const k = (hitIdx + dir + hits.length) % hits.length;
+    setHitIdx(k);
+    setSel({ a: hits[k], b: hits[k] });
+  };
 
   // Nilai unik + jumlahnya untuk kolom yang dropdown-nya sedang dibuka
   const menuValues = useMemo(() => {
@@ -950,8 +987,11 @@ export default function SheetGrid({
           </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px', height: '36px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', flex: '0 1 280px', minWidth: 0 }}>
             <Search size={14} color="#777683" />
-            <input value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); }} placeholder="Cari di tabel ini…" aria-label="Cari di tabel"
+            <input value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); setHitIdx(-1); }} placeholder="Cari di tabel ini…" aria-label="Cari di tabel"
+              onKeyDown={searchHighlight ? (e) => { if (e.key === 'Enter') { e.preventDefault(); jumpHit(e.shiftKey ? -1 : 1); } } : undefined}
+              title={searchHighlight ? 'Sel yang cocok ditandai kuning. Enter = berikutnya, Shift+Enter = sebelumnya' : undefined}
               style={{ border: 'none', outline: 'none', fontSize: '0.8rem', fontFamily: 'var(--font-display)', flex: 1, minWidth: 0, background: 'transparent' }} />
+            {searchHighlight && q && <span style={{ fontSize: '0.72rem', color: '#777683', whiteSpace: 'nowrap' }}>{hits.length ? `${hitIdx + 1 || '-'}/${hits.length}` : '0 cocok'}</span>}
           </label>
         </div>
       </div>
@@ -1082,7 +1122,7 @@ export default function SheetGrid({
           <button type="button" onClick={() => setPicked(new Set())} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#6728e4', cursor: 'pointer', fontWeight: 700, fontSize: '0.78rem' }}>Batal pilih</button>
         </div>
       )}
-      <div ref={scrollRef} tabIndex={0} onKeyDown={onGridKey} onPaste={onGridPaste} aria-label="Tabel (panah = pindah sel, Enter = edit, Ctrl+C/V = salin/tempel, Ctrl+D = isi ke bawah)"
+      <div ref={scrollRef} tabIndex={0} onKeyDown={onGridKey} onPaste={onGridPaste} onClickCapture={onLinkClick} aria-label="Tabel (panah = pindah sel, Enter = edit, Ctrl+C/V = salin/tempel, Ctrl+D = isi ke bawah)"
         style={{ background: 'white', border: `1px solid ${GRID}`, borderRadius: '10px', overflow: 'auto', maxHeight: maxHeight ?? 'calc(100vh - 300px)', minHeight: '240px', outline: 'none' }}>
         <table style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: `${100 / zoom}%`, fontFamily: 'Arial, Helvetica, sans-serif', zoom }}>
           <thead ref={theadRef} style={{ position: 'sticky', top: 0, zIndex: 6 }}>
@@ -1090,7 +1130,16 @@ export default function SheetGrid({
               <th style={{ ...rowNoStyle, zIndex: 3 }} />
               {visCols.map((ci) => (
                 <th key={ci} ref={(el) => { if (el) letterRefs.current.set(ci, el); else letterRefs.current.delete(ci); }}
-                  style={{ ...cellBase, background: HEAD_BG, color: '#5f6368', fontWeight: 400, fontSize: '0.72rem', textAlign: 'center', padding: '3px 10px', ...colW(ci), ...colStick(ci, 3) }}>
+                  title="Klik = blok kolom, Shift+klik = blok beberapa kolom (lalu Ctrl+C)"
+                  onMouseDown={(e) => {
+                    if (!rows.length) return;
+                    e.preventDefault();
+                    const c = visCols.indexOf(ci), last = rows.length - 1;
+                    // b di baris atas supaya tabel tidak ikut gulir ke bawah
+                    setSel(e.shiftKey && sel ? { a: [last, sel.a[1]], b: [0, c] } : { a: [last, c], b: [0, c] });
+                    focusGrid();
+                  }}
+                  style={{ ...cellBase, background: box && box.p0 === 0 && box.p1 === rows.length - 1 && visCols.indexOf(ci) >= box.c0 && visCols.indexOf(ci) <= box.c1 ? '#d3e3fd' : HEAD_BG, color: '#5f6368', fontWeight: 400, fontSize: '0.72rem', textAlign: 'center', padding: '3px 10px', cursor: 'pointer', userSelect: 'none', ...colW(ci), ...colStick(ci, 3) }}>
                   {colLetter(ci)}
                 </th>
               ))}
@@ -1164,8 +1213,9 @@ export default function SheetGrid({
               const bg = isSel ? '#e8f0fe' : mark ? '#fbf8ff' : rowTint ?? 'white';
               return (
                 <tr key={i} ref={(el) => { bodyRowRefs.current[p] = el; }} onClick={(e) => { if (onRowClick) onRowClick(i, e); else setSelected(isSel ? null : no); }} style={onRowClick ? { cursor: 'pointer' } : undefined}>
-                  <td onClick={bulkActions ? (e) => { e.stopPropagation(); togglePick(i); } : undefined} title={bulkActions ? 'Klik untuk pilih baris (aksi massal)' : undefined}
-                    style={{ ...rowNoStyle, cursor: bulkActions ? 'pointer' : undefined, background: picked.has(i) ? '#c9b6f7' : isSel ? '#d3e3fd' : mark ? '#e9e1ff' : HEAD_BG, color: isSel ? '#0b57d0' : mark ? '#6728e4' : '#5f6368', fontWeight: mark || picked.has(i) ? 700 : 400, ...(p < frozenRowCount ? { ...rowStick(p), zIndex: 5 } : {}) }}>
+                  <td onClick={bulkActions ? (e) => { e.stopPropagation(); togglePick(i); } : undefined} title={i === lastLinkRow ? 'Link terakhir yang dibuka ada di baris ini' : bulkActions ? 'Klik untuk pilih baris (aksi massal)' : undefined}
+                    style={{ ...rowNoStyle, cursor: bulkActions ? 'pointer' : undefined, background: picked.has(i) ? '#c9b6f7' : isSel ? '#d3e3fd' : i === lastLinkRow ? '#ffd8a8' : mark ? '#e9e1ff' : HEAD_BG,
+                      ...(i === lastLinkRow ? { boxShadow: 'inset 3px 0 0 #f08c00' } : {}), color: isSel ? '#0b57d0' : mark ? '#6728e4' : '#5f6368', fontWeight: mark || picked.has(i) ? 700 : 400, ...(p < frozenRowCount ? { ...rowStick(p), zIndex: 5 } : {}) }}>
                     {bulkActions ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}><input type="checkbox" readOnly checked={picked.has(i)} tabIndex={-1} style={{ accentColor: '#6728e4', pointerEvents: 'none' }} />{no}</span> : no}
                   </td>
                   {visCols.map((ci, cpos) => {
@@ -1191,7 +1241,7 @@ export default function SheetGrid({
                         onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable ? (e) => { e.stopPropagation(); if (!e.shiftKey) startEdit(i, ci); else focusGrid(); } : undefined}
                         title={errMsg ?? (formulaAt?.(i, ci) ? `Rumus: ${formulaAt(i, ci)}` : undefined)}
                         onDoubleClick={activity && !editable ? () => void openCellAct(i, ci) : undefined}
-                        style={{ ...cellBase, position: 'relative', ...colW(ci), background: refHit ? '#dbe8fd' : selected && !active ? '#e8f0fe' : dup ? '#fde7c9' : tint ?? (editable && !isSel ? '#fffdf2' : bg), cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit || active ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
+                        style={{ ...cellBase, position: 'relative', ...colW(ci), background: refHit ? '#dbe8fd' : selected && !active ? '#e8f0fe' : isHit(v) ? '#fff0a8' : dup ? '#fde7c9' : tint ?? (editable && !isSel ? '#fffdf2' : bg), cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit || active ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
                         {nComments > 0 && <span title={`${nComments} komentar, pilih sel lalu klik Komentar`} style={{ position: 'absolute', top: 0, right: 0, width: 0, height: 0, borderTop: '8px solid #6728e4', borderLeft: '8px solid transparent' }} />}
                         {custom ?? (canEdit ? renderEditableCell(i, ci, v) : renderCell(v, headers[ci]))}
                       </td>

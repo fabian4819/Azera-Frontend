@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWaConfirm, useGroupLinkPrompt } from '../../lib/waConfirm';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, UserPlus, X } from 'lucide-react';
@@ -17,7 +17,7 @@ const GRID = '#e2e3e3';
 
 interface ColumnMeta { key: string; progressId?: string; kind?: CellKind; access: Access; clientHidden?: boolean; submission?: { type: 'draft' | 'post'; review?: boolean } }
 interface SheetView {
-  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only'; waGroupLink?: string };
+  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only'; waGroupLink?: string; clientHiddenColumns?: string[] };
   headers: string[];
   rows: Cell[][];
   totals?: Cell[];
@@ -64,7 +64,39 @@ export default function CampaignSheet() {
   const [actionNotice, setActionNotice] = useState('');
   const [togglingPaidId, setTogglingPaidId] = useState<string | null>(null);
   const [recapSubTab, setRecapSubTab] = useState<'creator' | 'pic'>('creator');
-  const view = cache[kind];
+  // Pendaftar: urutan baris dikunci selama halaman terbuka (urut pertama kali dimuat), jadi approve /
+  // muat ulang realtime tidak membuat baris lompat; pendaftar baru masuk di bawah
+  const rowOrder = useRef(new Map<string, number>());
+  const rawView = cache[kind];
+  const view = useMemo(() => {
+    const ids = rawView?.rowIds;
+    if (kind !== 'applicants' || !rawView || !ids) return rawView;
+    const ord = rowOrder.current;
+    ids.forEach((x) => { if (!ord.has(x)) ord.set(x, ord.size); });
+    const idx = ids.map((_, k) => k).sort((a, b) => ord.get(ids[a])! - ord.get(ids[b])!);
+    const pick = <T,>(arr?: T[]) => arr && idx.map((k) => arr[k]);
+    return { ...rawView, rows: idx.map((k) => rawView.rows[k]), rowIds: pick(ids), rowStatus: pick(rawView.rowStatus), rowLinks: pick(rawView.rowLinks), rowNotes: pick(rawView.rowNotes) };
+  }, [kind, rawView]);
+  // Kolom yang disembunyikan dari client (dashboard & sheet client), dipakai bareng Master & Pendaftar
+  const toggleClientHidden = (key: string, hide: boolean) => {
+    const cur = new Set(view?.campaign.clientHiddenColumns ?? []);
+    if (hide) cur.add(key); else cur.delete(key);
+    void saveCampaign({ clientHiddenColumns: [...cur] });
+  };
+  const clientHiddenToggle = (key: string, hidden: boolean) => (
+    <div style={{ padding: '4px 12px 8px' }}>
+      <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#464652', marginBottom: '4px' }}>Client (dashboard & sheet client)</span>
+      <div role="radiogroup" style={{ display: 'flex', gap: '6px' }}>
+        {([[false, 'Tampil'], [true, 'Disembunyikan']] as const).map(([hide, label]) => (
+          <button key={label} type="button" role="radio" aria-checked={hidden === hide} onClick={() => toggleClientHidden(key, hide)}
+            style={{ padding: '4px 10px', borderRadius: '999px', border: '1px solid #c9b6f7', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700,
+              background: hidden === hide ? '#6728e4' : 'white', color: hidden === hide ? 'white' : '#6728e4' }}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
   const load = useCallback(async (k: SheetKind) => {
     setLoading(true);
@@ -265,22 +297,7 @@ export default function CampaignSheet() {
           onChange={(next) => void saveColumns(withCol((l) => { l[pIdx] = next; }))}
           onDelete={() => { close(); void saveColumns(progressCols.filter((c) => c.id !== meta.progressId)); }}
         />
-        <div style={{ padding: '4px 12px 8px' }}>
-          <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#464652', marginBottom: '4px' }}>Client (dashboard & sheet client)</span>
-          <div role="radiogroup" style={{ display: 'flex', gap: '6px' }}>
-            {([[false, 'Tampil'], [true, 'Disembunyikan']] as const).map(([hide, label]) => (
-              <button key={label} type="button" role="radio" aria-checked={Boolean(meta.clientHidden) === hide}
-                onClick={() => {
-                  const next = (view?.columns ?? []).filter((c) => (c.key === meta.key ? hide : c.clientHidden)).map((c) => c.key);
-                  void saveCampaign({ clientHiddenColumns: next });
-                }}
-                style={{ padding: '4px 10px', borderRadius: '999px', border: '1px solid #c9b6f7', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700,
-                  background: Boolean(meta.clientHidden) === hide ? '#6728e4' : 'white', color: Boolean(meta.clientHidden) === hide ? 'white' : '#6728e4' }}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {clientHiddenToggle(meta.key, Boolean(meta.clientHidden))}
       </>
     );
   };
@@ -670,14 +687,16 @@ export default function CampaignSheet() {
           bulkActions={kind === 'applicants' ? (rows, clear) => (<>{bulkBtn('Approve', () => void bulkDecide(rows, 'accepted', clear), 'ok')}{bulkBtn('Reject', () => void bulkDecide(rows, 'rejected', clear), 'bad')}</>)
             : isRecap ? (rows, clear) => (<>{bulkBtn('Tandai Lunas', () => void bulkPaid(rows, true, clear), 'ok')}{bulkBtn('Tandai Belum Lunas', () => void bulkPaid(rows, false, clear))}</>)
               : undefined}
-          columnMenu={isMaster ? columnMenu : undefined}
+          columnMenu={isMaster ? columnMenu : kind === 'applicants' ? (col) => clientHiddenToggle(view.headers[col], Boolean(view.campaign.clientHiddenColumns?.includes(view.headers[col]))) : undefined}
+          searchHighlight
           onMoveColumn={isMaster ? moveColumn : undefined}
           headerIcon={isMaster ? (col) => (view.columns?.[col] ? (
             <span style={{ display: 'flex', gap: '3px' }}>
               <AccessIcon access={view.columns[col].access} />
               {view.columns[col].clientHidden && <span title="Disembunyikan dari client" style={{ display: 'flex' }}><EyeOff size={12} color="#c2410c" /></span>}
             </span>
-          ) : null) : undefined}
+          ) : null) : kind === 'applicants' ? (col) => (view.campaign.clientHiddenColumns?.includes(view.headers[col])
+            ? <span title="Disembunyikan dari client" style={{ display: 'flex' }}><EyeOff size={12} color="#c2410c" /></span> : null) : undefined}
           addColumnMenu={isMaster ? (close) => <AddColumnMenu onAdd={(cols) => { close(); void saveColumns([...progressCols, ...cols]); }} /> : undefined}
           footer=" · Data langsung dari database, sama dengan yang disinkron ke Google Sheets."
         />
