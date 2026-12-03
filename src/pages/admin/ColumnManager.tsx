@@ -7,7 +7,7 @@ type SubField = 'link' | 'postedAt' | 'views' | 'likes' | 'comments' | 'shares' 
 export interface ProgressColumn {
   id: string;
   label: string;
-  type: 'text' | 'number' | 'date' | 'link';
+  type: 'text' | 'number' | 'date' | 'link' | 'image';
   submission?: { type: 'draft' | 'post'; platform: Platform; field: SubField };
   creatorAccess: Access;
 }
@@ -20,7 +20,7 @@ const FIELD_LABELS: Record<SubField, string> = {
 // X & Threads tidak punya reach/saves (notes klien 17 Agu 2026, sama dengan submission.model.ts)
 const fieldsFor = (p: Platform): SubField[] =>
   (Object.keys(FIELD_LABELS) as SubField[]).filter((k) => !((p === 'x' || p === 'threads') && (k === 'reach' || k === 'saves')));
-const TYPE_LABELS = { text: 'Teks', number: 'Angka', date: 'Tanggal', link: 'Link' } as const;
+const TYPE_LABELS = { text: 'Teks', number: 'Angka', date: 'Tanggal', link: 'Link', image: 'Gambar (upload)' } as const;
 const ACCESS_LABELS: Record<Access, string> = { hidden: 'Sembunyi', view: 'Lihat', edit: 'Edit' };
 const ACCESS_ICON = { hidden: EyeOff, view: Eye, edit: Pencil };
 

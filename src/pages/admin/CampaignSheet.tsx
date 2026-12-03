@@ -9,6 +9,8 @@ import { AccessIcon, AddColumnMenu, ColumnLayout, ColumnMenu, type Access, type 
 import { SHEET_TABS, type SheetKind } from './sheetTabs';
 import ClientSheetApprove from './ClientSheetApprove';
 import BulkApplicantsModal from './BulkApplicantsModal';
+import { FreeTableTabs, FreeTableView } from './FreeTables';
+import { useCampaignTables } from '../../hooks/useCampaignTables';
 
 const f = 'var(--font-display)';
 const GRID = '#e2e3e3';
@@ -45,6 +47,10 @@ export default function CampaignSheet() {
   const [params, setParams] = useSearchParams();
   const tab = SHEET_TABS.find((t) => t.kind === params.get('tab')) ?? SHEET_TABS[0];
   const kind = tab.kind;
+  // Tab tabel bebas (?table=<id>) menggantikan isi tab bawaan
+  const activeTable = params.get('table');
+  const { tables, setTables } = useCampaignTables(id);
+  const freeTable = tables.find((t) => t._id === activeTable);
 
   // Cache per tab supaya pindah tab instan; tombol refresh mengosongkan cache.
   const [cache, setCache] = useState<Partial<Record<SheetKind, SheetView>>>({});
@@ -511,7 +517,7 @@ export default function CampaignSheet() {
 
       <div role="tablist" style={{ display: 'flex', gap: '4px', borderBottom: '1px solid #e1e0ff', marginBottom: '14px', overflowX: 'auto' }}>
         {SHEET_TABS.map((t) => {
-          const active = t.kind === kind;
+          const active = !freeTable && t.kind === kind;
           const Icon = t.icon;
           const count = cache[t.kind]?.rows.length;
           return (
@@ -528,6 +534,11 @@ export default function CampaignSheet() {
             </button>
           );
         })}
+        {id && (
+          <FreeTableTabs campaignId={id} tables={tables} activeId={freeTable?._id ?? null}
+            onSelect={(tableId) => setParams({ table: tableId }, { replace: true })}
+            onCreated={(t) => { setTables((list) => [...list, t]); setParams({ table: t._id }, { replace: true }); }} />
+        )}
       </div>
 
       {actionNotice && (
@@ -561,7 +572,11 @@ export default function CampaignSheet() {
         </div>
       )}
 
-      {error ? (
+      {freeTable && id ? (
+        <FreeTableView campaignId={id} table={freeTable}
+          onChange={(t) => setTables((list) => list.map((x) => (x._id === t._id ? t : x)))}
+          onDeleted={() => { setTables((list) => list.filter((x) => x._id !== freeTable._id)); setParams({ tab: 'master' }, { replace: true }); }} />
+      ) : error ? (
         <div style={{ textAlign: 'center', padding: '48px', color: '#ba1a1a', background: '#fff', borderRadius: '12px', border: '1px solid #ffdad6' }}>{error}</div>
       ) : !view ? (
         <div style={{ textAlign: 'center', padding: '70px', color: '#777683', background: '#fff', borderRadius: '12px', border: `1px solid ${GRID}` }}>Memuat sheet…</div>

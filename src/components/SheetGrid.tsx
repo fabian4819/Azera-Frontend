@@ -24,6 +24,9 @@ const colLetter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) :
 const isWaHeader = (h?: string) => !!h && /^(no\.? ?)?(whatsapp|wa)\b|wa back ?up/i.test(h.trim()) && !/balasan/i.test(h);
 
 const linkStyle: React.CSSProperties = { color: '#1a73e8' };
+const isImageUrl = (u: string) => /\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(u) || /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u);
+/** Thumbnail kecil dari Cloudinary (hemat kuota & cepat), URL lain apa adanya */
+const thumbUrl = (u: string) => u.replace(/(res\.cloudinary\.com\/[^/]+\/image\/upload\/)/, '$1c_fill,w_64,h_64,q_auto/');
 const popupBox = (r: DOMRect): React.CSSProperties => ({ position: 'fixed', zIndex: 310, top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 340)), width: 330, background: 'white', borderRadius: '8px', boxShadow: '0 4px 16px rgba(0,0,0,.2)', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '0.78rem', overflow: 'hidden' });
 const zoomBtn: React.CSSProperties = { height: '100%', width: '32px', border: 'none', background: 'none', cursor: 'pointer', color: '#464652', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' };
 const extLink = (href: string, text: string, key?: number) => (
@@ -563,7 +566,11 @@ export default function SheetGrid({
       const urls = String(v || '').split(' ').filter(Boolean);
       return (
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-          {urls.map((u, i) => !/^https?:\/\//.test(u) ? <span key={u}>{u}</span> : (
+          {urls.map((u, i) => !/^https?:\/\//.test(u) ? <span key={u}>{u}</span> : isImageUrl(u) ? (
+            <a key={u} href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} title={`Buka gambar ${i + 1}`} style={{ display: 'inline-flex' }}>
+              <img src={thumbUrl(u)} alt={`Gambar ${i + 1}`} loading="lazy" style={{ width: 26, height: 26, objectFit: 'cover', borderRadius: 4, border: `1px solid ${GRID}` }} />
+            </a>
+          ) : (
             <a key={u} href={u} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: '#1a73e8' }}>{kind === 'media' ? 'File' : 'Gambar'} {i + 1}</a>
           ))}
           {editable && (
