@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useWaConfirm, useGroupLinkPrompt } from '../../lib/waConfirm';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, UserPlus, X } from 'lucide-react';
 import api from '../../lib/api';
 import SheetGrid, { type Cell, type CellKind } from '../../components/SheetGrid';
 import ReviewStatusCell from '../../components/ReviewStatusCell';
 import { AccessIcon, AddColumnMenu, ColumnLayout, ColumnMenu, type Access, type ProgressColumn } from './ColumnManager';
 import { SHEET_TABS, type SheetKind } from './sheetTabs';
 import ClientSheetApprove from './ClientSheetApprove';
+import BulkApplicantsModal from './BulkApplicantsModal';
 
 const f = 'var(--font-display)';
 const GRID = '#e2e3e3';
@@ -458,6 +459,7 @@ export default function CampaignSheet() {
   };
 
   const campaign = view?.campaign ?? Object.values(cache)[0]?.campaign;
+  const [bulkOpen, setBulkOpen] = useState(false);
   const isMaster = kind === 'master';
   const isRecap = kind === 'recap';
 
@@ -479,6 +481,12 @@ export default function CampaignSheet() {
             <span title={live ? 'Realtime: pendaftar baru & perubahan status langsung muncul' : 'Menyambung ulang ke server…'} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '0 10px', height: '38px', fontFamily: f, fontSize: '0.75rem', fontWeight: 700, color: live ? '#188038' : '#9a99a6' }}>
               <span className={live ? 'live-dot' : undefined} aria-hidden style={live ? undefined : { width: 8, height: 8, borderRadius: '50%', background: '#c7c8cf' }} /> {live ? 'Live' : 'Menyambung…'}
             </span>
+          )}
+          {kind === 'applicants' && (
+            <button type="button" onClick={() => setBulkOpen(true)} title="Tambah banyak pendaftar sekaligus dengan paste dari Google Sheet / Excel"
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '0 14px', height: '38px', borderRadius: '10px', border: '1.5px solid #6728e4', background: '#fff', color: '#6728e4', fontFamily: f, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}>
+              <UserPlus size={14} /> Tambah pendaftar (paste)
+            </button>
           )}
           <button type="button" onClick={refresh} disabled={loading} aria-label="Muat ulang data" title="Muat ulang data"
             style={{ width: '38px', height: '38px', borderRadius: '10px', border: '1.5px solid #c7c8cf', background: '#fff', color: '#6728e4', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', opacity: loading ? 0.5 : 1 }}>
@@ -534,6 +542,7 @@ export default function CampaignSheet() {
         </div>
       )}
 
+      {bulkOpen && id && <BulkApplicantsModal campaignId={id} onClose={() => setBulkOpen(false)} onDone={() => void reloadCurrent()} />}
       {kind === 'applicants' && id && <ClientSheetApprove campaignId={id} waGroupLink={view?.campaign.waGroupLink} />}
 
       {isRecap && view?.byPic && (
