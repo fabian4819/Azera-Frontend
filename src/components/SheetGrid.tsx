@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownAZ, ArrowDownZA, EyeOff, ListFilter, Pencil, Plus, Search, Snowflake, Upload, X } from 'lucide-react';
+import { ArrowDownAZ, ArrowDownZA, EyeOff, ListFilter, Pencil, Plus, Search, Snowflake, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import FreezeControl from './FreezeControl';
 import { useFreeze } from '../hooks/useFreeze';
 import WaLink from './WaLink';
@@ -23,6 +23,7 @@ const colLetter = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) :
 const isWaHeader = (h?: string) => !!h && /^(no\.? ?)?(whatsapp|wa)\b|wa back ?up/i.test(h.trim()) && !/balasan/i.test(h);
 
 const linkStyle: React.CSSProperties = { color: '#1a73e8' };
+const zoomBtn: React.CSSProperties = { height: '100%', width: '32px', border: 'none', background: 'none', cursor: 'pointer', color: '#464652', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--font-display)' };
 const extLink = (href: string, text: string, key?: number) => (
   <a key={key} href={href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} style={linkStyle}>{text}</a>
 );
@@ -47,6 +48,54 @@ function compareCells(x: Cell | undefined, y: Cell | undefined, dir: 1 | -1): nu
   return dir * String(x).localeCompare(String(y), 'id', { numeric: true, sensitivity: 'base' });
 }
 
+/** Filter menurut kondisi (ala Google Sheets) */
+export type CondOp = 'empty' | 'notEmpty' | 'contains' | 'notContains' | 'startsWith' | 'endsWith' | 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'notBetween';
+export interface Cond { op: CondOp; a: string; b?: string }
+const COND_OPS: { op: CondOp; label: string; args: 0 | 1 | 2 }[] = [
+  { op: 'empty', label: 'Sel kosong', args: 0 }, { op: 'notEmpty', label: 'Sel tidak kosong', args: 0 },
+  { op: 'contains', label: 'Teks berisi', args: 1 }, { op: 'notContains', label: 'Teks tidak berisi', args: 1 },
+  { op: 'startsWith', label: 'Teks diawali', args: 1 }, { op: 'endsWith', label: 'Teks diakhiri', args: 1 },
+  { op: 'eq', label: 'Sama dengan', args: 1 }, { op: 'neq', label: 'Tidak sama dengan', args: 1 },
+  { op: 'gt', label: 'Lebih dari', args: 1 }, { op: 'gte', label: 'Lebih dari atau sama dengan', args: 1 },
+  { op: 'lt', label: 'Kurang dari', args: 1 }, { op: 'lte', label: 'Kurang dari atau sama dengan', args: 1 },
+  { op: 'between', label: 'Di antara', args: 2 }, { op: 'notBetween', label: 'Tidak di antara', args: 2 },
+];
+/** Angka dari sel: number apa adanya; teks "Rp 1.250.000" / "12,5" / "10K" → angka (format Indonesia) */
+function toNumber(v: Cell | undefined): number | null {
+  if (typeof v === 'number') return v;
+  const t = String(v ?? '').trim().toLowerCase();
+  const m = t.match(/-?[\d.,]+/);
+  if (!m) return null;
+  let n = Number(m[0].replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  if (Number.isNaN(n)) return null;
+  if (/\d\s*(k|rb|ribu)\b/.test(t)) n *= 1e3; else if (/\d\s*(m|jt|juta)\b/.test(t)) n *= 1e6;
+  return n;
+}
+function matchCond(v: Cell | undefined, c: Cond): boolean {
+  const s = String(v ?? '').trim().toLowerCase();
+  const a = c.a.trim().toLowerCase();
+  const num = toNumber(v), na = toNumber(c.a), nb = toNumber(c.b ?? '');
+  switch (c.op) {
+    case 'empty': return s === '';
+    case 'notEmpty': return s !== '';
+    case 'contains': return s.includes(a);
+    case 'notContains': return !s.includes(a);
+    case 'startsWith': return s.startsWith(a);
+    case 'endsWith': return s.endsWith(a);
+    case 'eq': return num !== null && na !== null ? num === na : s === a;
+    case 'neq': return num !== null && na !== null ? num !== na : s !== a;
+    case 'gt': return num !== null && na !== null && num > na;
+    case 'gte': return num !== null && na !== null && num >= na;
+    case 'lt': return num !== null && na !== null && num < na;
+    case 'lte': return num !== null && na !== null && num <= na;
+    case 'between': case 'notBetween': {
+      if (num === null || na === null || nb === null) return false;
+      const inside = num >= Math.min(na, nb) && num <= Math.max(na, nb);
+      return c.op === 'between' ? inside : !inside;
+    }
+  }
+}
+
 interface FilterMenuProps {
   header: string;
   rect: DOMRect;
@@ -54,7 +103,8 @@ interface FilterMenuProps {
   hidden: Set<string>;
   sortDir: 1 | -1 | null;
   onSort: (dir: 1 | -1) => void;
-  onApply: (hidden: Set<string>) => void;
+  cond?: Cond;
+  onApply: (hidden: Set<string>, cond: Cond | undefined) => void;
   onHideColumn: () => void;
   /** Bekukan kolom: sampai kolom ini / lepas (undefined = tidak tersedia, mis. layar sempit) */
   onFreezeHere?: () => void;
@@ -65,8 +115,12 @@ interface FilterMenuProps {
 }
 
 /** Dropdown filter kolom ala Google Sheets: urutkan A→Z / Z→A + filter berdasarkan nilai. */
-function FilterMenu({ header, rect, values, hidden, sortDir, onSort, onApply, onHideColumn, onFreezeHere, onUnfreeze, onClose, extra }: FilterMenuProps) {
+function FilterMenu({ header, rect, values, hidden, cond, sortDir, onSort, onApply, onHideColumn, onFreezeHere, onUnfreeze, onClose, extra }: FilterMenuProps) {
   const [draft, setDraft] = useState(() => new Set(hidden));
+  const [condDraft, setCondDraft] = useState<Cond>(cond ?? { op: 'gt', a: '' });
+  const [condOn, setCondOn] = useState(Boolean(cond));
+  const condArgs = COND_OPS.find((o) => o.op === condDraft.op)?.args ?? 1;
+  const condReady = condOn && (condArgs === 0 || (condDraft.a.trim() !== '' && (condArgs === 1 || (condDraft.b ?? '').trim() !== '')));
   const [search, setSearch] = useState('');
   // Fokus ke kotak cari tanpa menggulung menu ke bawah (autoFocus menggulung ke input kalau menunya panjang)
   const searchRef = useRef<HTMLInputElement>(null);
@@ -92,6 +146,22 @@ function FilterMenu({ header, rect, values, hidden, sortDir, onSort, onApply, on
         {onUnfreeze && <button type="button" style={item} onClick={onUnfreeze}><Snowflake size={15} /> Lepas bekuan kolom</button>}
         <div style={{ borderTop: `1px solid ${GRID}`, margin: '6px 0' }} />
         <div style={{ padding: '0 12px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', fontWeight: 700, color: '#5f6368', marginBottom: '6px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={condOn} onChange={(e) => setCondOn(e.target.checked)} /> Filter menurut kondisi
+          </label>
+          {condOn && (
+            <div style={{ display: 'grid', gap: '6px', marginBottom: '10px' }}>
+              <select value={condDraft.op} onChange={(e) => setCondDraft({ ...condDraft, op: e.target.value as CondOp })} aria-label="Kondisi"
+                style={{ height: '30px', border: `1px solid ${GRID}`, borderRadius: '6px', fontSize: '0.78rem', padding: '0 6px', background: 'white' }}>
+                {COND_OPS.map((o) => <option key={o.op} value={o.op}>{o.label}</option>)}
+              </select>
+              {condArgs >= 1 && <input value={condDraft.a} onChange={(e) => setCondDraft({ ...condDraft, a: e.target.value })} placeholder={condArgs === 2 ? 'Dari' : 'Nilai'} aria-label="Nilai kondisi"
+                style={{ height: '30px', border: `1px solid ${GRID}`, borderRadius: '6px', fontSize: '0.78rem', padding: '0 8px' }} />}
+              {condArgs === 2 && <input value={condDraft.b ?? ''} onChange={(e) => setCondDraft({ ...condDraft, b: e.target.value })} placeholder="Sampai" aria-label="Nilai kondisi kedua"
+                style={{ height: '30px', border: `1px solid ${GRID}`, borderRadius: '6px', fontSize: '0.78rem', padding: '0 8px' }} />}
+              <p style={{ fontSize: '0.7rem', color: '#9a99a6' }}>Angka boleh ditulis 10000, 10.000, 10rb, atau 1,5jt.</p>
+            </div>
+          )}
           <p style={{ fontSize: '0.75rem', fontWeight: 700, color: '#5f6368', marginBottom: '6px' }}>Filter menurut nilai</p>
           <div style={{ display: 'flex', gap: '10px', marginBottom: '6px' }}>
             <button type="button" style={link} onClick={() => setShown(false)}>Pilih semua</button>
@@ -115,7 +185,7 @@ function FilterMenu({ header, rect, values, hidden, sortDir, onSort, onApply, on
         </div>
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', padding: '8px 12px 4px', borderTop: `1px solid ${GRID}` }}>
           <button type="button" onClick={onClose} style={{ padding: '6px 14px', borderRadius: '6px', border: `1px solid ${GRID}`, background: 'white', cursor: 'pointer', fontSize: '0.78rem' }}>Batal</button>
-          <button type="button" onClick={() => onApply(draft)} style={{ padding: '6px 14px', borderRadius: '6px', border: 'none', background: '#6728e4', color: 'white', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}>OK</button>
+          <button type="button" onClick={() => onApply(draft, condReady ? condDraft : undefined)} style={{ padding: '6px 14px', borderRadius: '6px', border: 'none', background: '#6728e4', color: 'white', cursor: 'pointer', fontSize: '0.78rem', fontWeight: 700 }}>OK</button>
         </div>
       </div>
     </>
@@ -164,8 +234,9 @@ function errorMessage(err: unknown): string {
 // `only` = filter "hanya nilai ini" (dipilih kalau yang dicentang lebih sedikit dari yang tidak): baris baru
 // dengan nilai lain ikut tersaring, seperti filter di Google Sheets yang tetap jalan saat data baru masuk.
 // ponytail: mode dipilih otomatis dari jumlah centang, tambah pilihan eksplisit kalau ada yang bingung.
-interface GridView { sort: { col: number; dir: 1 | -1 } | null; hidden: Record<number, Set<string>>; only: Record<number, Set<string>>; hiddenCols: number[] }
-const EMPTY_VIEW: GridView = { sort: null, hidden: {}, only: {}, hiddenCols: [] };
+interface GridView { sort: { col: number; dir: 1 | -1 } | null; hidden: Record<number, Set<string>>; only: Record<number, Set<string>>; cond: Record<number, Cond>; hiddenCols: number[] }
+const EMPTY_VIEW: GridView = { sort: null, hidden: {}, only: {}, cond: {}, hiddenCols: [] };
+const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
@@ -193,7 +264,26 @@ export default function SheetGrid({
   // yang disembunyikan. Semua lewat riwayat supaya salah pencet bisa di-Undo.
   const [view, setView, undoView, canUndo] = useViewHistory<GridView>(EMPTY_VIEW);
   const { sort, hidden, only, hiddenCols } = view;
-  const isFiltered = (ci: number) => Boolean(hidden[ci]?.size || only[ci]);
+  const { cond } = view;
+  const isFiltered = (ci: number) => Boolean(hidden[ci]?.size || only[ci] || cond[ci]);
+  // Zoom tabel (ala Sheets), disimpan per tabel di browser; Cmd/Ctrl + scroll di atas tabel juga mengubah zoom
+  const zoomKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:zoom`;
+  const [zoom, setZoomState] = useState(() => { try { return Number(localStorage.getItem(zoomKey)) || 1; } catch { return 1; } });
+  const setZoom = (z: number) => { setZoomState(z); try { localStorage.setItem(zoomKey, String(z)); } catch { /* abaikan */ } };
+  const stepZoom = (dir: 1 | -1) => setZoomState((z) => {
+    const i = ZOOMS.findIndex((x) => x >= z - 0.001);
+    const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i === -1 ? ZOOMS.length - 1 : i) + dir))];
+    try { localStorage.setItem(zoomKey, String(next)); } catch { /* abaikan */ }
+    return next;
+  });
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); stepZoom(e.deltaY > 0 ? -1 : 1); };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const visCols = headers.map((_, i) => i).filter((i) => !hiddenCols.includes(i));
   const [menu, setMenu] = useState<{ col: number; rect: DOMRect } | null>(null);
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null);
@@ -214,7 +304,7 @@ export default function SheetGrid({
   const toggleCol = (ci: number) => setView((v) => ({ ...v, hiddenCols: v.hiddenCols.includes(ci) ? v.hiddenCols.filter((c) => c !== ci) : [...v.hiddenCols, ci] }));
 
   // Nomor baris asli (baris 1 = header, sama dgn sheet) tetap dipakai walau difilter
-  const activeFilters = [...Object.entries(hidden).filter(([, s]) => s.size > 0), ...Object.entries(only)];
+  const activeFilters = [...Object.entries(hidden).filter(([, s]) => s.size > 0), ...Object.entries(only), ...Object.entries(cond)];
   const filtered = Boolean(query.trim()) || activeFilters.length > 0;
   const rows = useMemo(() => {
     let out = allRows.map((r, i) => ({ r, i, no: i + 2 }));
@@ -224,9 +314,11 @@ export default function SheetGrid({
     if (active.length) out = out.filter(({ r }) => active.every(([ci, s]) => !s.has(String(r[Number(ci)] ?? ''))));
     const onlyActive = Object.entries(only);
     if (onlyActive.length) out = out.filter(({ r }) => onlyActive.every(([ci, s]) => s.has(String(r[Number(ci)] ?? ''))));
+    const condActive = Object.entries(cond);
+    if (condActive.length) out = out.filter(({ r }) => condActive.every(([ci, c]) => matchCond(r[Number(ci)], c)));
     if (sort) out = [...out].sort((a, b) => compareCells(a.r[sort.col], b.r[sort.col], sort.dir));
     return out;
-  }, [allRows, query, hidden, only, sort]);
+  }, [allRows, query, hidden, only, cond, sort]);
 
   // Nilai unik + jumlahnya untuk kolom yang dropdown-nya sedang dibuka
   const menuValues = useMemo(() => {
@@ -308,6 +400,36 @@ export default function SheetGrid({
     }
   };
 
+  // Paste blok dari Google Sheet/Excel (tab = kolom, baris baru = baris) mulai dari sel yang sedang diedit,
+  // mengikuti urutan baris & kolom yang tampil; sel yang tidak bisa diedit dilewati
+  const [pasteInfo, setPasteInfo] = useState('');
+  const pasteBlock = async (e: React.ClipboardEvent<HTMLInputElement>) => {
+    if (!editing || !onEdit) return;
+    const text = e.clipboardData.getData('text').replace(/\r/g, '').replace(/\n$/, '');
+    const grid = text.split('\n').map((l) => l.split('\t'));
+    if (grid.length === 1 && grid[0].length === 1) return; // satu nilai: paste biasa ke input
+    e.preventDefault();
+    const p0 = rows.findIndex((x) => x.i === editing.row);
+    const c0 = visCols.indexOf(editing.col);
+    setEditing(null);
+    let done = 0, skipped = 0;
+    const errors: string[] = [];
+    for (let dr = 0; dr < grid.length; dr++) {
+      for (let dc = 0; dc < grid[dr].length; dc++) {
+        const target = rows[p0 + dr];
+        const col = visCols[c0 + dc];
+        const value = grid[dr][dc].trim();
+        if (!target || col === undefined || !canEdit?.(target.i, col) || kindOf?.(col) === 'file' || kindOf?.(col) === 'media') { skipped++; continue; }
+        if (value === String(allRows[target.i]?.[col] ?? '')) { done++; continue; }
+        setSaving(`${target.i}:${col}`);
+        try { await onEdit(target.i, col, value); done++; } catch (err) { errors.push(errorMessage(err)); }
+      }
+    }
+    setSaving(null);
+    setPasteInfo(`${done} sel terisi${skipped ? `, ${skipped} dilewati (tidak bisa diedit / di luar tabel)` : ''}.`);
+    if (errors.length) setActionError(`${errors.length} sel gagal disimpan: ${errors[0]}`);
+  };
+
   const pickFiles = (row: number, col: number) => {
     uploadTarget.current = { row, col };
     if (fileInput.current) fileInput.current.accept = kindOf?.(col) === 'media' ? 'image/*,video/*' : 'image/*';
@@ -354,6 +476,7 @@ export default function SheetGrid({
           aria-label={`Edit ${headers[col]}`}
           placeholder={kind === 'link' ? 'https://...' : undefined}
           onChange={(e) => setEditing({ ...editing, value: e.target.value })}
+          onPaste={(e) => void pasteBlock(e)}
           onBlur={() => void commit()}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); void commit(); }
@@ -417,6 +540,11 @@ export default function SheetGrid({
             canReset={Boolean(activeFilters.length || sort || hiddenCols.length)}
             onReset={() => { setMenu(null); setView(EMPTY_VIEW); }} />
           {wide && <FreezeControl freeze={freeze} onChange={setFreeze} maxCols={visCols.length} />}
+          <div role="group" aria-label="Zoom tabel" style={{ display: 'flex', alignItems: 'center', height: '36px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', overflow: 'hidden' }}>
+            <button type="button" onClick={() => stepZoom(-1)} disabled={zoom <= ZOOMS[0]} aria-label="Perkecil tabel" title="Perkecil (Cmd/Ctrl + scroll)" style={zoomBtn}><ZoomOut size={15} /></button>
+            <button type="button" onClick={() => setZoom(1)} title="Kembali ke 100%" style={{ ...zoomBtn, width: '48px', fontSize: '0.75rem', fontWeight: 700 }}>{Math.round(zoom * 100)}%</button>
+            <button type="button" onClick={() => stepZoom(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} aria-label="Perbesar tabel" title="Perbesar (Cmd/Ctrl + scroll)" style={zoomBtn}><ZoomIn size={15} /></button>
+          </div>
           <label style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '0 12px', height: '36px', border: '1.5px solid #e1e0ff', borderRadius: '10px', background: 'white', flex: '0 1 280px', minWidth: 0 }}>
             <Search size={14} color="#777683" />
             <input value={query} onChange={(e) => { setQuery(e.target.value); setSelected(null); }} placeholder="Cari di tabel ini…" aria-label="Cari di tabel"
@@ -432,10 +560,17 @@ export default function SheetGrid({
         </div>
       )}
 
+      {pasteInfo && (
+        <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px 14px', marginBottom: '10px', borderRadius: '10px', background: '#e6f4ea', color: '#146c2e', fontSize: '0.8rem' }}>
+          {pasteInfo}
+          <button type="button" onClick={() => setPasteInfo('')} aria-label="Tutup pesan" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#146c2e', display: 'flex' }}><X size={14} /></button>
+        </div>
+      )}
+
       <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
 
-      <div style={{ background: 'white', border: `1px solid ${GRID}`, borderRadius: '10px', overflow: 'auto', maxHeight: maxHeight ?? 'calc(100vh - 300px)', minHeight: '240px' }}>
-        <table style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: '100%', fontFamily: 'Arial, Helvetica, sans-serif' }}>
+      <div ref={scrollRef} style={{ background: 'white', border: `1px solid ${GRID}`, borderRadius: '10px', overflow: 'auto', maxHeight: maxHeight ?? 'calc(100vh - 300px)', minHeight: '240px' }}>
+        <table style={{ borderCollapse: 'separate', borderSpacing: 0, minWidth: `${100 / zoom}%`, fontFamily: 'Arial, Helvetica, sans-serif', zoom }}>
           <thead ref={theadRef} style={{ position: 'sticky', top: 0, zIndex: 6 }}>
             <tr>
               <th style={{ ...rowNoStyle, zIndex: 3 }} />
@@ -552,16 +687,19 @@ export default function SheetGrid({
         <FilterMenu key={menu.col} header={headers[menu.col]} rect={menu.rect} values={menuValues}
           hidden={only[menu.col] ? new Set(menuValues.map((v) => v.key).filter((k) => !only[menu.col].has(k))) : hidden[menu.col] ?? new Set()} sortDir={sort?.col === menu.col ? sort.dir : null}
           onSort={(dir) => { setView((v) => ({ ...v, sort: { col: menu.col, dir } })); setMenu(null); }}
-          onApply={(h) => {
+          cond={cond[menu.col]}
+          onApply={(h, c) => {
             const col = menu.col;
             const checked = menuValues.map((v) => v.key).filter((k) => !h.has(k));
             const asOnly = h.size > 0 && checked.length < h.size;
             setView((v) => {
               const hiddenRest = { ...v.hidden }; delete hiddenRest[col];
               const onlyRest = { ...v.only }; delete onlyRest[col];
+              const condRest = { ...v.cond }; delete condRest[col];
+              const nextCond = c ? { ...condRest, [col]: c } : condRest;
               return asOnly
-                ? { ...v, hidden: hiddenRest, only: { ...onlyRest, [col]: new Set(checked) } }
-                : { ...v, hidden: { ...hiddenRest, [col]: h }, only: onlyRest };
+                ? { ...v, hidden: hiddenRest, only: { ...onlyRest, [col]: new Set(checked) }, cond: nextCond }
+                : { ...v, hidden: { ...hiddenRest, [col]: h }, only: onlyRest, cond: nextCond };
             });
             setSelected(null); setMenu(null);
           }}
