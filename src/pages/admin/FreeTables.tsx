@@ -84,6 +84,7 @@ export function FreeTableView({ campaignId, table, onChange, onDeleted }: {
         key={table._id}
         storageKey={`table:${table._id}`}
         configKey={`table:${table._id}`}
+        activity={{ key: `table:${table._id}`, rowIdOf: (row) => table.rowIds[row] }}
         headers={table.columns.map((c) => c.label)}
         rows={table.values}
         emptyText="Belum ada baris. Tambah baris lewat tombol di bawah tabel."

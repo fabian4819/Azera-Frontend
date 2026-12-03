@@ -644,6 +644,12 @@ export default function CampaignSheet() {
           key={kind}
           storageKey={`sheet:${kind}`}
           configKey={id ? `campaign:${id}:${kind}` : undefined}
+          activity={id && (isMaster || isRecap) ? {
+            key: `campaign:${id}:${kind}`,
+            rowIdOf: (row) => view.rowIds?.[row],
+            // Recap: identitas kolom = key server (sama dengan yang dicatat saat edit), Master: judul kolom
+            columnOf: isRecap ? (col) => view.columns?.[col]?.key ?? view.headers[col] : undefined,
+          } : undefined}
           headers={view.headers}
           rows={view.rows}
           totals={view.totals}
