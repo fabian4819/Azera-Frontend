@@ -613,7 +613,8 @@ export default function SheetGrid({
         </div>
       )}
       {editing && editRect && callHint && (
-        <div role="tooltip" style={{ ...popupBox(editRect), padding: '8px 10px' }}>
+        // Tembus klik (seperti Sheets): sel di bawah petunjuk tetap bisa diklik untuk disisipkan sebagai referensi
+        <div role="tooltip" style={{ ...popupBox(editRect), padding: '8px 10px', pointerEvents: 'none', opacity: 0.97 }}>
           <div><b>{callHint.fn.name}</b>(
             {callHint.fn.args.map((arg, k) => {
               const last = k === callHint.fn.args.length - 1;
