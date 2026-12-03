@@ -66,12 +66,11 @@ interface ColumnMenuProps {
   /** Kolom sistem yang boleh diisi creator (Draft, Link Posting, Insight) */
   creatorEditable?: boolean;
   onChange: (next: ProgressColumn) => void;
-  onInsertRight: () => void;
   onDelete: () => void;
 }
 
 /** Bagian atas dropdown header kolom Master Sheet: pengaturan kolom langsung dari tabel. */
-export function ColumnMenu({ progress, access, creatorEditable, onAccess, onChange, onInsertRight, onDelete }: ColumnMenuProps) {
+export function ColumnMenu({ progress, access, creatorEditable, onAccess, onChange, onDelete }: ColumnMenuProps) {
   const [label, setLabel] = useState(progress?.label ?? '');
 
   if (!progress && creatorEditable) {
@@ -148,7 +147,6 @@ export function ColumnMenu({ progress, access, creatorEditable, onAccess, onChan
         </div>
       </div>
       <div style={{ borderTop: '1px solid #e2e3e3', margin: '6px 0' }} />
-      <button type="button" onClick={onInsertRight} style={item}><Plus size={14} /> Sisipkan kolom di kanan</button>
       <button type="button" onClick={onDelete} style={{ ...item, color: '#b3261e' }}><Trash2 size={14} /> Hapus kolom</button>
     </div>
   );

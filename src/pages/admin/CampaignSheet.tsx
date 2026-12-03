@@ -212,6 +212,15 @@ export default function CampaignSheet() {
     void saveCampaign({ columnOrder: keys });
   };
 
+  // Sisipkan kolom isian baru tepat di posisi tampil `pos` (berlaku untuk kolom apa pun, juga kolom bawaan),
+  // lewat urutan kolom campaign supaya ikut ke dashboard & Google Sheet
+  const insertColumnAt = (pos: number) => {
+    const col: ProgressColumn = { id: crypto.randomUUID(), label: 'Kolom baru', type: 'text', creatorAccess: 'edit' };
+    const keys = (view?.columns ?? []).map((c) => c.key);
+    keys.splice(Math.max(0, Math.min(pos, keys.length)), 0, `progress:${col.id}`);
+    void saveCampaign({ progressColumns: [...progressCols, col], columnOrder: keys });
+  };
+
   const columnMenu = (col: number, close: () => void) => {
     const meta = view?.columns?.[col];
     if (!meta) return null;
@@ -220,6 +229,14 @@ export default function CampaignSheet() {
     const withCol = (fn: (list: ProgressColumn[]) => void) => { const list = [...progressCols]; fn(list); return list; };
     return (
       <>
+        <div style={{ display: 'flex', gap: '6px', padding: '4px 12px 8px' }}>
+          {([['Sisipkan kolom di kiri', col], ['Sisipkan kolom di kanan', col + 1]] as const).map(([label, pos]) => (
+            <button key={label} type="button" onClick={() => { close(); insertColumnAt(pos); }}
+              style={{ flex: 1, padding: '6px 8px', borderRadius: '8px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', cursor: 'pointer', fontSize: '0.72rem', fontWeight: 700 }}>
+              {label}
+            </button>
+          ))}
+        </div>
         <ColumnLayout
           key={col}
           headers={view?.headers ?? []}
@@ -238,7 +255,6 @@ export default function CampaignSheet() {
             void saveColumns(progressCols, { ...access, [meta.key]: a });
           }}
           onChange={(next) => void saveColumns(withCol((l) => { l[pIdx] = next; }))}
-          onInsertRight={() => { close(); void saveColumns(withCol((l) => { l.splice(pIdx + 1, 0, { id: crypto.randomUUID(), label: 'Kolom baru', type: 'text', creatorAccess: 'edit' }); })); }}
           onDelete={() => { close(); void saveColumns(progressCols.filter((c) => c.id !== meta.progressId)); }}
         />
         <div style={{ padding: '4px 12px 8px' }}>

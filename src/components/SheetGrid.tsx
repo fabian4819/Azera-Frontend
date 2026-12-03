@@ -236,6 +236,17 @@ function errorMessage(err: unknown): string {
 // ponytail: mode dipilih otomatis dari jumlah centang, tambah pilihan eksplisit kalau ada yang bingung.
 interface GridView { sort: { col: number; dir: 1 | -1 } | null; hidden: Record<number, Set<string>>; only: Record<number, Set<string>>; cond: Record<number, Cond>; hiddenCols: number[] }
 const EMPTY_VIEW: GridView = { sort: null, hidden: {}, only: {}, cond: {}, hiddenCols: [] };
+// Baris ringkasan di bawah tabel (ala bar ringkasan Sheets), dihitung dari baris yang sedang tampil
+type AggOp = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'countNum';
+const AGG_LABEL: Record<AggOp, string> = { sum: 'Jumlah', avg: 'Rata-rata', min: 'Min', max: 'Maks', count: 'Terisi', countNum: 'Jumlah angka' };
+function aggregate(values: (Cell | undefined)[], op: AggOp): string {
+  if (op === 'count') return values.filter((v) => !isEmpty(v)).length.toLocaleString('id-ID');
+  const nums = values.map(toNumber).filter((n): n is number => n !== null);
+  if (op === 'countNum') return nums.length.toLocaleString('id-ID');
+  if (!nums.length) return '-';
+  const r = op === 'sum' ? nums.reduce((a, b) => a + b, 0) : op === 'avg' ? nums.reduce((a, b) => a + b, 0) / nums.length : op === 'min' ? Math.min(...nums) : Math.max(...nums);
+  return r.toLocaleString('id-ID', { maximumFractionDigits: 2 });
+}
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
@@ -274,6 +285,14 @@ export default function SheetGrid({
     const i = ZOOMS.findIndex((x) => x >= z - 0.001);
     const next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i === -1 ? ZOOMS.length - 1 : i) + dir))];
     try { localStorage.setItem(zoomKey, String(next)); } catch { /* abaikan */ }
+    return next;
+  });
+  const aggKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:agg`;
+  const [agg, setAggState] = useState<Record<number, AggOp>>(() => { try { return JSON.parse(localStorage.getItem(aggKey) || '{}'); } catch { return {}; } });
+  const setAgg = (ci: number, op: AggOp | '') => setAggState((a) => {
+    const next = { ...a };
+    if (op) next[ci] = op; else delete next[ci];
+    try { localStorage.setItem(aggKey, JSON.stringify(next)); } catch { /* abaikan */ }
     return next;
   });
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -663,6 +682,29 @@ export default function SheetGrid({
               );
             })}
           </tbody>
+          {!totals && rows.length > 0 && (
+            <tfoot style={{ position: 'sticky', bottom: 0, zIndex: 6 }}>
+              <tr>
+                <td title="Ringkasan dari baris yang tampil" style={{ ...rowNoStyle, borderTop: '2px solid #c7c8cf', fontWeight: 700 }}>Σ</td>
+                {visCols.map((ci) => {
+                  const op = agg[ci];
+                  const values = op ? rows.map(({ r }) => r[ci]) : [];
+                  return (
+                    <td key={ci} style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff', padding: '2px 4px', ...colStick(ci, 3) }}>
+                      <select value={op ?? ''} onChange={(e) => setAgg(ci, e.target.value as AggOp | '')} aria-label={`Ringkasan kolom ${headers[ci]}`}
+                        title="Pilih ringkasan kolom (dihitung dari baris yang tampil)"
+                        style={{ width: '100%', border: 'none', background: 'transparent', fontSize: '0.75rem', fontWeight: op ? 700 : 400, color: op ? '#202124' : '#9a99a6', cursor: 'pointer', textAlign: numericCols.has(ci) ? 'right' : 'left' }}>
+                        <option value="">{op ? 'Tanpa ringkasan' : '+ ringkasan'}</option>
+                        {(Object.keys(AGG_LABEL) as AggOp[]).map((o) => <option key={o} value={o}>{o === op ? `${AGG_LABEL[o]}: ${aggregate(values, o)}` : AGG_LABEL[o]}</option>)}
+                      </select>
+                    </td>
+                  );
+                })}
+                {addColumnMenu && <td style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff' }} />}
+                {rowAction && <td style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff', ...stickyRight }} />}
+              </tr>
+            </tfoot>
+          )}
           {totals && rows.length > 0 && !filtered && (
             <tfoot style={{ position: 'sticky', bottom: 0, zIndex: 6 }}>
               <tr>
