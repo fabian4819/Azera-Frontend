@@ -287,6 +287,8 @@ export default function SheetGrid({
     try { localStorage.setItem(zoomKey, String(next)); } catch { /* abaikan */ }
     return next;
   });
+  // Tabel tanpa baris total sendiri (server kadang kirim totals kosong) memakai baris ringkasan pilihan
+  const hasTotals = Boolean(totals?.some((v) => v !== '' && v != null));
   const aggKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:agg`;
   const [agg, setAggState] = useState<Record<number, AggOp>>(() => { try { return JSON.parse(localStorage.getItem(aggKey) || '{}'); } catch { return {}; } });
   const setAgg = (ci: number, op: AggOp | '') => setAggState((a) => {
@@ -682,7 +684,7 @@ export default function SheetGrid({
               );
             })}
           </tbody>
-          {!totals && rows.length > 0 && (
+          {!hasTotals && rows.length > 0 && (
             <tfoot style={{ position: 'sticky', bottom: 0, zIndex: 6 }}>
               <tr>
                 <td title="Ringkasan dari baris yang tampil" style={{ ...rowNoStyle, borderTop: '2px solid #c7c8cf', fontWeight: 700 }}>Σ</td>
@@ -705,13 +707,13 @@ export default function SheetGrid({
               </tr>
             </tfoot>
           )}
-          {totals && rows.length > 0 && !filtered && (
+          {hasTotals && rows.length > 0 && !filtered && (
             <tfoot style={{ position: 'sticky', bottom: 0, zIndex: 6 }}>
               <tr>
                 <td style={{ ...rowNoStyle, borderTop: '2px solid #c7c8cf' }} />
                 {visCols.map((ci) => (
                   <td key={ci} style={{ ...cellBase, borderTop: '2px solid #c7c8cf', background: '#f3f0ff', fontWeight: 700, textAlign: numericCols.has(ci) ? 'right' : 'left', ...colStick(ci, 3) }}>
-                    {renderCell(totals[ci] ?? '')}
+                    {renderCell(totals?.[ci] ?? '')}
                   </td>
                 ))}
               </tr>
