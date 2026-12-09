@@ -7,6 +7,7 @@ import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, Exte
 import { NICHES } from '../../lib/niches';
 import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
+import ClientColumnsCard, { type ClientColumn } from './ClientColumnsCard';
 import { APPROVAL_FLOW_OPTIONS, approvalFlowLabel, type ApprovalFlow } from '../../lib/approvalFlow';
 import { buildBroadcast } from '../../lib/broadcast';
 import { SiInstagram, SiTiktok, SiThreads, SiX } from 'react-icons/si';
@@ -28,7 +29,7 @@ interface Campaign {
   budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; threadsRecentViews?: boolean; buzzerMax?: Record<string, number | undefined> };
   status: string; workflowStage: string; applyOpen: boolean; applySlug: string; waGroupLink?: string;
   waGroupJid?: string; doneInsightAt?: string; paymentDueAt?: string;
-  customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string; spreadsheetId?: string; driveFolderId?: string;
+  customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string; spreadsheetId?: string; driveFolderId?: string; clientColumns?: ClientColumn[];
   approvalFlow?: ApprovalFlow;
   waSenders?: WaSenders;
   type?: 'online' | 'offline'; eventDetails?: { location?: string; date?: string; timeWindow?: string };
@@ -408,6 +409,9 @@ export default function CampaignDetail() {
           <p style={{ fontSize: '0.75rem', color: '#777683', padding: '0 4px' }}>
             Kolom yang terlihat di kedua dashboard sama dengan dashboard creator, atur lewat ikon di header kolom Master Sheet.
           </p>
+
+          <ClientColumnsCard campaignId={campaign._id} initial={campaign.clientColumns ?? []}
+            onSaved={(c) => setCampaign((prev) => (prev ? { ...prev, clientColumns: c.clientColumns ?? [] } : prev))} />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '12px', alignItems: 'start' }}>
           <div style={{ display: 'grid', gap: '12px' }}>

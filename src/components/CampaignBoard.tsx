@@ -28,8 +28,12 @@ export interface BoardView {
   };
   headers: string[];
   columns: { key: string; progressId?: string; kind?: CellKind; editable: boolean; review?: 'draft' | 'post' }[];
-  rows: { id: string; mine: boolean; cells: Cell[]; notes?: { draft?: string; post?: string } }[];
+  rows: { id: string; mine: boolean; cells: Cell[]; notes?: { draft?: string; post?: string }; clientFields?: Record<string, string> }[];
+  /** Dashboard client: kolom bebas buatan admin yang diisi client (ujung kanan tabel) */
+  clientColumns?: ClientColumn[];
 }
+
+export interface ClientColumn { id: string; label: string }
 
 /** Tab "Listing" di dashboard client (stage 2): kolom tab Pendaftar admin minus data internal (WA, email, PIC, handle by). */
 export interface ApplicantsView {
@@ -39,6 +43,8 @@ export interface ApplicantsView {
   rowStatus: string[];
   /** Catatan bebas client per baris, kolom "Catatan Client" (tersimpan, ikut sheet) */
   rowClientNotes?: string[];
+  clientColumns?: ClientColumn[];
+  rowClientFields?: Record<string, string>[];
 }
 
 const AUDIENCE_LABEL: Record<BoardAudience, string> = { creator: 'Dashboard Creator', pic: 'Dashboard PIC', client: 'Dashboard Client' };
@@ -72,10 +78,11 @@ export function BoardMessage({ text }: { text: string }) {
 }
 
 /** Pendaftar yang sudah lolos admin (stage 1) + keputusan client sendiri (stage 2). Client-only. */
-function ApplicantsTab({ view, onDecide, onNote }: {
+function ApplicantsTab({ view, onDecide, onNote, onField }: {
   view: ApplicantsView | null;
   onDecide: (appId: string, status: 'accepted' | 'rejected') => Promise<void>;
   onNote?: (appId: string, note: string) => Promise<void>;
+  onField?: (appId: string, columnId: string, value: string) => Promise<void>;
 }) {
   const [deciding, setDeciding] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -99,6 +106,9 @@ function ApplicantsTab({ view, onDecide, onNote }: {
       </section>
     );
   }
+
+  const noteCol = view.headers.length;
+  const extra = view.clientColumns ?? [];
 
   const rowAction = (row: number) => {
     const appId = view.rowIds[row];
@@ -130,12 +140,12 @@ function ApplicantsTab({ view, onDecide, onNote }: {
           <button type="button" onClick={() => setError('')} aria-label="Tutup pesan" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#93000a', display: 'flex' }}><X size={14} /></button>
         </div>
       )}
-      {/* Kolom terakhir = Catatan Client, satu-satunya sel yang bisa diketik (klik sel untuk menulis) */}
-      <SheetGrid storageKey="board:listing" headers={[...view.headers, 'Catatan Client']}
-        rows={view.rows.map((r, i) => [...r, view.rowClientNotes?.[i] ?? ''])}
+      {/* Kolom paling kanan = Catatan Client + kolom bebas buatan admin: cuma ini yang bisa diketik client */}
+      <SheetGrid storageKey="board:listing" headers={[...view.headers, 'Catatan Client', ...extra.map((c) => c.label)]}
+        rows={view.rows.map((r, i) => [...r, view.rowClientNotes?.[i] ?? '', ...extra.map((c) => view.rowClientFields?.[i]?.[c.id] ?? '')])}
         emptyText="Belum ada kandidat yang lolos kurasi admin." actionHeader="Status" rowAction={rowAction} maxHeight="calc(100vh - 200px)"
-        canEdit={(_row, col) => Boolean(onNote) && col === view.headers.length}
-        onEdit={onNote ? (row, _col, value) => onNote(view.rowIds[row], value) : undefined} />
+        canEdit={(_row, col) => (col === noteCol && Boolean(onNote)) || (col > noteCol && Boolean(onField))}
+        onEdit={(row, col, value) => (col === noteCol ? onNote!(view.rowIds[row], value) : onField!(view.rowIds[row], extra[col - noteCol - 1].id, value))} />
     </section>
   );
 }
@@ -219,12 +229,14 @@ interface Props {
   onLoadApplicants?: () => void;
   onDecideApplicant?: (appId: string, status: 'accepted' | 'rejected') => Promise<void>;
   onClientNote?: (appId: string, note: string) => Promise<void>;
+  /** Client-only: isi kolom bebas buatan admin (Listing & Campaign Tracker) */
+  onClientField?: (appId: string, columnId: string, value: string) => Promise<void>;
   /** Client-only: isi/edit Brief Campaign */
   onSaveBrief?: (blocks: BriefBlock[]) => Promise<void>;
   onUploadBrief?: (file: File) => Promise<{ url: string; kind: BriefBlock['kind'] }>;
 }
 
-export default function CampaignBoard({ audience, backHref, driveUrl, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onClientNote, onSaveBrief, onUploadBrief }: Props) {
+export default function CampaignBoard({ audience, backHref, driveUrl, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onClientNote, onClientField, onSaveBrief, onUploadBrief }: Props) {
   const [briefOpen, setBriefOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -247,6 +259,7 @@ export default function CampaignBoard({ audience, backHref, driveUrl, view, load
   };
 
   const hasEditable = view.columns.some((c) => c.editable);
+  const trackerExtra = audience === 'client' ? view.clientColumns ?? [] : [];
   const hint = audience === 'creator' && hasEditable
     ? <>Baris kamu ada di paling atas (nomor ungu). Klik sel <span style={{ background: '#fffdf2', border: '1px solid #e2e3e3', padding: '0 6px' }}>kuning</span> untuk upload draft, isi link posting & insight.</>
     : audience === 'client'
@@ -338,7 +351,7 @@ export default function CampaignBoard({ audience, backHref, driveUrl, view, load
       )}
 
       {showTabs && tab === 'pendaftar' ? (
-        <ApplicantsTab view={applicants ?? null} onDecide={onDecideApplicant!} onNote={onClientNote} />
+        <ApplicantsTab view={applicants ?? null} onDecide={onDecideApplicant!} onNote={onClientNote} onField={onClientField} />
       ) : (
         <>
           {(campaign.briefContent || campaign.deliverables?.length > 0) && (
@@ -374,13 +387,15 @@ export default function CampaignBoard({ audience, backHref, driveUrl, view, load
             )}
             <SheetGrid
               storageKey="board:tracker"
-              headers={view.headers}
-              rows={view.rows.map((r) => r.cells)}
+              headers={[...view.headers, ...trackerExtra.map((c) => c.label)]}
+              rows={view.rows.map((r) => [...r.cells, ...trackerExtra.map((c) => r.clientFields?.[c.id] ?? '')])}
               hint={hint}
               emptyText="Belum ada creator di campaign ini."
-              canEdit={(row, col) => Boolean(view.rows[row]?.mine && view.columns[col]?.editable)}
+              canEdit={(row, col) => (col >= view.headers.length ? Boolean(onClientField) : Boolean(view.rows[row]?.mine && view.columns[col]?.editable))}
               kindOf={(col) => view.columns[col]?.kind}
-              onEdit={onEdit}
+              onEdit={(row, col, value) => (col >= view.headers.length
+                ? onClientField!(view.rows[row].id, trackerExtra[col - view.headers.length].id, value)
+                : onEdit!(row, col, value))}
               onUpload={onUpload}
               highlightRow={audience === 'creator' ? (row) => Boolean(view.rows[row]?.mine) : undefined}
               customCell={(row, col, v) => {
