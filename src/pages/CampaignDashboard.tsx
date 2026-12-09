@@ -18,6 +18,18 @@ export default function CampaignDashboard({ audience = 'pic' }: { audience?: 'pi
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const path = audience === 'client' ? 'client' : 'dashboard';
+  // Admin yang sedang login (buka dari CampaignDetail): tombol kembali + link folder Drive di panel Bagikan
+  const staffToken = localStorage.getItem('azera_token');
+  const [driveUrl, setDriveUrl] = useState('');
+
+  useEffect(() => {
+    if (!staffToken || audience !== 'client') return;
+    // fetch biasa, bukan `api`: token kedaluwarsa jangan sampai melempar admin ke halaman login
+    fetch(`/api/admin/campaigns/${id}`, { headers: { Authorization: `Bearer ${staffToken}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => { if (c?.driveFolderId) setDriveUrl(`https://drive.google.com/drive/folders/${c.driveFolderId}`); })
+      .catch(() => {});
+  }, [id, staffToken, audience]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,6 +93,8 @@ export default function CampaignDashboard({ audience = 'pic' }: { audience?: 'pi
       onDecideApplicant={audience === 'client' ? decideApplicant : undefined}
       onSaveBrief={audience === 'client' ? saveBrief : undefined}
       onUploadBrief={audience === 'client' ? uploadBrief : undefined}
+      backHref={staffToken ? `/admin/campaigns/${id}` : undefined}
+      driveUrl={driveUrl || undefined}
     />
   );
 }

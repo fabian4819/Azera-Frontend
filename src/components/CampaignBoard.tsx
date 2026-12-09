@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronDown, MessageCircle, RefreshCw, Sheet, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, CalendarDays, Check, ChevronDown, Copy, ExternalLink, FolderOpen, LayoutDashboard, MessageCircle, RefreshCw, Share2, Sheet, X } from 'lucide-react';
 import Navbar from './layout/Navbar';
 import SheetGrid, { type Cell, type CellKind } from './SheetGrid';
 import ReviewStatusCell from './ReviewStatusCell';
@@ -157,8 +158,45 @@ function BriefCampaignSection({ brief, onSave, onUpload }: {
   );
 }
 
+/** Panel "Bagikan": link dashboard, Google Sheet, folder Drive (admin saja), masing-masing Salin / Buka. */
+function SharePanel({ links, onClose }: { links: { key: string; icon: typeof Sheet; label: string; url: string }[]; onClose: () => void }) {
+  const [copied, setCopied] = useState('');
+  const copy = async (key: string, url: string) => {
+    try { await navigator.clipboard.writeText(url); } catch { window.prompt('Salin link ini:', url); return; }
+    setCopied(key);
+    window.setTimeout(() => setCopied((k) => (k === key ? '' : k)), 1500);
+  };
+  const btn: React.CSSProperties = {
+    display: 'inline-flex', alignItems: 'center', gap: '5px', height: '34px', padding: '0 12px', borderRadius: '8px',
+    border: '1.5px solid #e1e0ff', background: '#fff', color: '#464652', fontFamily: f, fontSize: '0.76rem', fontWeight: 700,
+    textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
+  };
+  return (
+    <div style={{ background: '#fff', borderRadius: '16px', padding: '14px 16px', marginBottom: '14px', boxShadow: '0 10px 30px rgba(30,10,94,0.18)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <p style={{ fontFamily: f, fontWeight: 700, fontSize: '0.9rem', color: '#191c20', margin: 0 }}>Bagikan</p>
+        <button type="button" onClick={onClose} aria-label="Tutup" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#777683', display: 'flex' }}><X size={16} /></button>
+      </div>
+      {links.map(({ key, icon: Icon, label, url }) => (
+        <div key={key} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 0', borderTop: '1px solid #f0effa', flexWrap: 'wrap' }}>
+          <Icon size={16} color="#6728e4" />
+          <span style={{ fontFamily: f, fontSize: '0.82rem', fontWeight: 600, color: '#191c20', flex: '1 1 120px' }}>{label}</span>
+          <button type="button" onClick={() => void copy(key, url)} style={{ ...btn, background: '#6728e4', color: 'white', border: 'none' }}>
+            {copied === key ? <Check size={13} /> : <Copy size={13} />} {copied === key ? 'Tersalin' : 'Salin'}
+          </button>
+          <a href={url} target="_blank" rel="noopener noreferrer" style={btn}><ExternalLink size={13} /> Buka</a>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface Props {
   audience: BoardAudience;
+  /** Admin login: link "Kembali ke campaign" (halaman admin) */
+  backHref?: string;
+  /** Admin login: folder Drive campaign, ikut di panel Bagikan */
+  driveUrl?: string;
   view: BoardView;
   loading: boolean;
   onReload: () => void;
@@ -174,8 +212,9 @@ interface Props {
   onUploadBrief?: (file: File) => Promise<{ url: string; kind: BriefBlock['kind'] }>;
 }
 
-export default function CampaignBoard({ audience, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onSaveBrief, onUploadBrief }: Props) {
+export default function CampaignBoard({ audience, backHref, driveUrl, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onSaveBrief, onUploadBrief }: Props) {
   const [briefOpen, setBriefOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [actionError, setActionError] = useState('');
   const [tab, setTab] = useState<'pendaftar' | 'tracker'>('pendaftar');
   const { campaign } = view;
@@ -208,8 +247,22 @@ export default function CampaignBoard({ audience, view, loading, onReload, onEdi
     fontFamily: f, fontSize: '0.8rem', fontWeight: 700, textDecoration: 'none', cursor: 'pointer',
   };
 
+  // Link dashboard = URL halaman ini (sudah berisi ?code=), jadi yang dibagikan persis yang sedang dibuka
+  const shareLinks = audience === 'client'
+    ? [
+      { key: 'dashboard', icon: LayoutDashboard, label: 'Link Dashboard Client', url: window.location.href },
+      ...(campaign.clientSheetUrl ? [{ key: 'sheet', icon: Sheet, label: 'Link Google Sheet', url: campaign.clientSheetUrl }] : []),
+      ...(driveUrl ? [{ key: 'drive', icon: FolderOpen, label: 'Folder Google Drive', url: driveUrl }] : []),
+    ]
+    : [];
+
   return (
     <Shell>
+      {backHref && (
+        <Link to={backHref} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '14px', color: 'rgba(255,255,255,0.85)', fontFamily: f, fontSize: '0.85rem', fontWeight: 600, textDecoration: 'none' }}>
+          <ArrowLeft size={16} /> Kembali ke campaign
+        </Link>
+      )}
       <header style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap', marginBottom: '20px' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -231,7 +284,12 @@ export default function CampaignBoard({ audience, view, loading, onReload, onEdi
             </p>
           )}
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {shareLinks.length > 0 && (
+            <button type="button" onClick={() => setShareOpen((o) => !o)} aria-expanded={shareOpen} style={{ ...glassBtn, padding: '0 16px' }}>
+              <Share2 size={15} /> Bagikan
+            </button>
+          )}
           {campaign.clientSheetUrl && (
             <a href={campaign.clientSheetUrl} target="_blank" rel="noopener noreferrer" title="Approve kandidat & review progress juga bisa langsung di Google Sheet" style={{ ...glassBtn, padding: '0 16px', background: '#188038', border: 'none' }}>
               <Sheet size={15} /> Buka Google Sheet
@@ -248,6 +306,8 @@ export default function CampaignBoard({ audience, view, loading, onReload, onEdi
           </button>
         </div>
       </header>
+
+      {shareOpen && <SharePanel links={shareLinks} onClose={() => setShareOpen(false)} />}
 
       {showTabs && (
         <div role="tablist" style={{ display: 'flex', gap: '4px', marginBottom: '14px' }}>
