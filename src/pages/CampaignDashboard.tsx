@@ -66,6 +66,11 @@ export default function CampaignDashboard({ audience = 'pic' }: { audience?: 'pi
     loadApplicants();
   };
 
+  const saveClientNote = async (appId: string, note: string) => {
+    await api.patch(`/campaigns/${id}/client/applicants/${appId}/note`, { code, note });
+    loadApplicants();
+  };
+
   // Brief Campaign ala Notion (BriefEditor): autosave seluruh isi tanpa reload board (ketikan tidak terganggu)
   const saveBrief = useCallback(async (blocks: BriefBlock[]) => {
     await api.put(`/campaigns/${id}/client/brief`, { code, blocks });
@@ -91,6 +96,7 @@ export default function CampaignDashboard({ audience = 'pic' }: { audience?: 'pi
       applicants={audience === 'client' ? applicants : undefined}
       onLoadApplicants={audience === 'client' ? loadApplicants : undefined}
       onDecideApplicant={audience === 'client' ? decideApplicant : undefined}
+      onClientNote={audience === 'client' ? saveClientNote : undefined}
       onSaveBrief={audience === 'client' ? saveBrief : undefined}
       onUploadBrief={audience === 'client' ? uploadBrief : undefined}
       backHref={staffToken ? `/admin/campaigns/${id}` : undefined}

@@ -37,6 +37,8 @@ export interface ApplicantsView {
   rows: Cell[][];
   rowIds: string[];
   rowStatus: string[];
+  /** Catatan bebas client per baris, kolom "Catatan Client" (tersimpan, ikut sheet) */
+  rowClientNotes?: string[];
 }
 
 const AUDIENCE_LABEL: Record<BoardAudience, string> = { creator: 'Dashboard Creator', pic: 'Dashboard PIC', client: 'Dashboard Client' };
@@ -70,7 +72,11 @@ export function BoardMessage({ text }: { text: string }) {
 }
 
 /** Pendaftar yang sudah lolos admin (stage 1) + keputusan client sendiri (stage 2). Client-only. */
-function ApplicantsTab({ view, onDecide }: { view: ApplicantsView | null; onDecide: (appId: string, status: 'accepted' | 'rejected') => Promise<void> }) {
+function ApplicantsTab({ view, onDecide, onNote }: {
+  view: ApplicantsView | null;
+  onDecide: (appId: string, status: 'accepted' | 'rejected') => Promise<void>;
+  onNote?: (appId: string, note: string) => Promise<void>;
+}) {
   const [deciding, setDeciding] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -124,7 +130,12 @@ function ApplicantsTab({ view, onDecide }: { view: ApplicantsView | null; onDeci
           <button type="button" onClick={() => setError('')} aria-label="Tutup pesan" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#93000a', display: 'flex' }}><X size={14} /></button>
         </div>
       )}
-      <SheetGrid storageKey="board:listing" headers={view.headers} rows={view.rows} emptyText="Belum ada kandidat yang lolos kurasi admin." actionHeader="Status" rowAction={rowAction} maxHeight="calc(100vh - 200px)" />
+      {/* Kolom terakhir = Catatan Client, satu-satunya sel yang bisa diketik (klik sel untuk menulis) */}
+      <SheetGrid storageKey="board:listing" headers={[...view.headers, 'Catatan Client']}
+        rows={view.rows.map((r, i) => [...r, view.rowClientNotes?.[i] ?? ''])}
+        emptyText="Belum ada kandidat yang lolos kurasi admin." actionHeader="Status" rowAction={rowAction} maxHeight="calc(100vh - 200px)"
+        canEdit={(_row, col) => Boolean(onNote) && col === view.headers.length}
+        onEdit={onNote ? (row, _col, value) => onNote(view.rowIds[row], value) : undefined} />
     </section>
   );
 }
@@ -207,12 +218,13 @@ interface Props {
   applicants?: ApplicantsView | null;
   onLoadApplicants?: () => void;
   onDecideApplicant?: (appId: string, status: 'accepted' | 'rejected') => Promise<void>;
+  onClientNote?: (appId: string, note: string) => Promise<void>;
   /** Client-only: isi/edit Brief Campaign */
   onSaveBrief?: (blocks: BriefBlock[]) => Promise<void>;
   onUploadBrief?: (file: File) => Promise<{ url: string; kind: BriefBlock['kind'] }>;
 }
 
-export default function CampaignBoard({ audience, backHref, driveUrl, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onSaveBrief, onUploadBrief }: Props) {
+export default function CampaignBoard({ audience, backHref, driveUrl, view, loading, onReload, onEdit, onUpload, onReview, applicants, onLoadApplicants, onDecideApplicant, onClientNote, onSaveBrief, onUploadBrief }: Props) {
   const [briefOpen, setBriefOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -326,7 +338,7 @@ export default function CampaignBoard({ audience, backHref, driveUrl, view, load
       )}
 
       {showTabs && tab === 'pendaftar' ? (
-        <ApplicantsTab view={applicants ?? null} onDecide={onDecideApplicant!} />
+        <ApplicantsTab view={applicants ?? null} onDecide={onDecideApplicant!} onNote={onClientNote} />
       ) : (
         <>
           {(campaign.briefContent || campaign.deliverables?.length > 0) && (
