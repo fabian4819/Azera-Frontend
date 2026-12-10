@@ -517,8 +517,8 @@ export default function CampaignSheet() {
     const sendBtn = send && appId ? (
       <button type="button" disabled={!!sending} onClick={() => void sendAccepted(appId, String(view?.rows[row]?.[0] ?? 'creator'))}
         title={send === 'sent' ? 'Sudah dikirimi kabar lolos. Klik untuk kirim ulang.' : 'Kirim kabar lolos (WA + email) ke creator ini'}
-        style={btn(send === 'sent' ? '#f1f3f4' : '#dcf8e5', send === 'sent' ? '#5f6368' : '#128c3e')}>
-        <Send size={12} /> {sending === appId ? 'Mengirim…' : send === 'sent' ? 'Terkirim · ulang' : 'Kirim'}
+        style={btn(send === 'sent' ? '#146c2e' : '#dcf8e5', send === 'sent' ? 'white' : '#128c3e')}>
+        {send === 'sent' ? <Check size={12} /> : <Send size={12} />} {sending === appId ? 'Mengirim…' : send === 'sent' ? 'Sent' : 'Kirim'}
       </button>
     ) : null;
     // Skema "langsung ke client": status = keputusan client, admin tidak approve/reject
