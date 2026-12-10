@@ -201,6 +201,8 @@ export default function App() {
 
           {/* Unified sign in/up for Creator & PIC campaign portals, no layout */}
           <Route path="/login" element={<PortalLogin />} />
+          <Route path="/login/:role" element={<PortalLogin />} />
+          <Route path="/daftar/:role" element={<PortalLogin initialMode="signup" />} />
           <Route path="/talent/login" element={<Navigate to="/login" replace />} />
 
           {/* Talent Portal protected routes */}

@@ -5,13 +5,13 @@ import SheetGrid from '../../components/SheetGrid';
 
 interface PicCampaignRef { _id: string; name: string }
 interface PicUserItem {
-  _id: string; name: string; email: string; phone: string;
+  _id: string; kind?: 'pic' | 'management'; name: string; email: string; phone: string;
   city?: string; ownerName?: string; position?: string; backupPhone?: string; socialMedia?: string; portfolio?: string; ktpUrl?: string;
   campaignIds: PicCampaignRef[]; createdAt: string;
 }
 
 // Tabel ala Sheets (cari, filter & urut per kolom, bekukan, sembunyikan kolom). WhatsApp & link jadi klik-able otomatis.
-const HEADERS = ['Management/Agency', 'Kota', 'PIC', 'Jabatan', 'WhatsApp', 'WA Back Up', 'Email', 'Sosial Media', 'Portfolio', 'KTP', 'Campaign', 'Tanggal Daftar'];
+const HEADERS = ['Tipe', 'Management/Agency', 'Kota', 'PIC', 'Jabatan', 'WhatsApp', 'WA Back Up', 'Email', 'Sosial Media', 'Portfolio', 'KTP', 'Campaign', 'Tanggal Daftar'];
 const KTP_COL = HEADERS.indexOf('KTP');
 
 export default function PicUsers() {
@@ -36,7 +36,7 @@ export default function PicUsers() {
   }, []);
 
   const rows = picUsers.map((p) => [
-    p.name, p.city || '', p.ownerName || '', p.position || '', p.phone, p.backupPhone || '', p.email,
+    p.kind === 'management' ? 'Management' : 'PIC', p.name, p.city || '', p.ownerName || '', p.position || '', p.phone, p.backupPhone || '', p.email,
     p.socialMedia || '', p.portfolio || '', p.ktpUrl || '',
     p.campaignIds.map((c) => c.name).join(', '),
     p.createdAt.slice(0, 10), // YYYY-MM-DD supaya urut tanggal benar
@@ -45,6 +45,7 @@ export default function PicUsers() {
   return (
     <div>
       <PicGroupLinkSetting />
+      <SignupLinks />
       <SheetGrid
         storageKey="admin:pic-users"
         headers={HEADERS}
@@ -59,7 +60,7 @@ export default function PicUsers() {
         customCell={(_r, c, v) => (c === KTP_COL && v
           ? <a href={String(v)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: '#6728e4', fontWeight: 600 }}>Lihat KTP</a>
           : undefined)}
-        footer={` · ${picUsers.length} akun PIC/Handle-by`}
+        footer={` · ${picUsers.length} akun PIC/Management`}
       />
     </div>
   );
@@ -91,6 +92,36 @@ function PicGroupLinkSetting() {
       <button type="button" onClick={() => void save()} disabled={link === saved} className="btn-primary" style={{ padding: '8px 16px', fontSize: '0.8rem', opacity: link === saved ? 0.5 : 1 }}>Simpan</button>
       <span style={{ flexBasis: '100%', fontSize: '0.72rem', color: status ? (status.ok ? '#065F46' : '#ba1a1a') : '#777683', fontFamily: 'var(--font-display)' }}>
         {status?.text ?? 'Tampil di portal PIC. Atur grupnya "Setujui anggota baru" di WhatsApp supaya tiap permintaan gabung di-review admin.'}
+      </span>
+    </div>
+  );
+}
+
+/** Link daftar per role untuk disebar: halaman yang dibuka langsung terkunci ke role itu */
+function SignupLinks() {
+  const [copied, setCopied] = useState('');
+  const links = [
+    { label: 'Daftar Creator', path: '/daftar/creator' },
+    { label: 'Daftar PIC', path: '/daftar/pic' },
+    { label: 'Daftar Management (Handle by)', path: '/daftar/management' },
+  ];
+  const copy = (url: string) => {
+    void navigator.clipboard.writeText(url).then(() => { setCopied(url); window.setTimeout(() => setCopied(''), 1500); });
+  };
+  return (
+    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '14px', padding: '12px 14px', borderRadius: '12px', border: '1px solid #e1e0ff', background: 'white' }}>
+      <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.82rem', fontWeight: 700, color: '#191c20' }}>Link daftar</span>
+      {links.map((l) => {
+        const url = `${window.location.origin}${l.path}`;
+        return (
+          <button key={l.path} type="button" onClick={() => copy(url)} title={url}
+            style={{ padding: '7px 12px', borderRadius: '10px', border: '1.5px solid #e1e0ff', background: copied === url ? '#ecfdf5' : 'white', color: copied === url ? '#065F46' : '#464652', fontFamily: 'var(--font-display)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}>
+            {copied === url ? 'Tersalin' : `Salin ${l.label}`}
+          </button>
+        );
+      })}
+      <span style={{ flexBasis: '100%', fontSize: '0.72rem', color: '#777683', fontFamily: 'var(--font-display)' }}>
+        Tiap link langsung ke form daftar role itu saja. Login: ganti /daftar/ jadi /login/ (mis. /login/management).
       </span>
     </div>
   );

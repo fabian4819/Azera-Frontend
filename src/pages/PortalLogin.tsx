@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import talentApi from '../lib/talentApi';
 import picApi from '../lib/picApi';
@@ -12,7 +12,8 @@ const heroGradient =
   'radial-gradient(85% 65% at 50% -8%, #5a3a94, rgba(90,58,148,0) 58%),' +
   'linear-gradient(180deg, #452a80 0%, #3f2378 52%, #331d64 100%)';
 
-type Role = 'creator' | 'pic';
+type Role = 'creator' | 'pic' | 'management';
+const ROLE_LABEL: Record<Role, string> = { creator: 'Creator / Talent', pic: 'PIC Campaign', management: 'Management (Handle by)' };
 type Mode = 'signin' | 'signup';
 
 const inputStyle: React.CSSProperties = {
@@ -26,9 +27,17 @@ const labelStyle: React.CSSProperties = {
   display: 'block', fontWeight: 600, fontSize: '0.875rem', color: '#191c20', marginBottom: '6px', fontFamily: f,
 };
 
-export default function PortalLogin() {
-  const [role, setRole] = useState<Role>('creator');
-  const [mode, setMode] = useState<Mode>('signin');
+/**
+ * Login/daftar creator, PIC, dan management di bawah Azera (Handle by).
+ * /login/:role & /daftar/:role mengunci ke satu role (tab pilihan disembunyikan) supaya link yang disebar spesifik;
+ * /login polos tetap menampilkan ketiganya. Management memakai akun & portal yang sama dengan PIC (kind: 'management').
+ */
+export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: Mode }) {
+  const { role: roleParam } = useParams<{ role?: string }>();
+  const fixedRole = roleParam && Object.hasOwn(ROLE_LABEL, roleParam) ? (roleParam as Role) : null;
+  const [pickedRole, setRole] = useState<Role>('creator');
+  const role = fixedRole ?? pickedRole;
+  const [mode, setMode] = useState<Mode>(initialMode);
 
   // Creator fields
   const [phone, setPhone] = useState('');
@@ -95,7 +104,7 @@ export default function PortalLogin() {
         const res = await talentApi.post('/creator/register-password', { phone, password: creatorPassword, email: creatorEmail });
         loginCreator(res.data.token, res.data.creator);
         navigate('/talent/campaigns');
-      } else if (role === 'pic' && mode === 'signin') {
+      } else if (mode === 'signin') {
         const res = await picApi.post('/pic/login', { email: picEmail, password: picPassword });
         loginPic(res.data.token, res.data.pic);
         navigate('/pic/campaigns');
@@ -104,7 +113,7 @@ export default function PortalLogin() {
         Object.entries({
           name: picName, city: picCity, ownerName: picOwnerName, position: picPosition === 'Lainnya' ? picPositionOther : picPosition,
           email: picEmail, phone: picPhone, backupPhone: picBackupPhone, socialMedia: picSocial, portfolio: picPortfolio, password: picPassword,
-          authorized: String(picAuthorized), dataConsent: String(picConsent),
+          authorized: String(picAuthorized), dataConsent: String(picConsent), kind: role,
         })
           .forEach(([k, v]) => fd.append(k, v));
         if (picKtp) fd.append('ktp', picKtp);
@@ -120,9 +129,9 @@ export default function PortalLogin() {
     }
   };
 
-  const roleLabel = role === 'creator' ? 'Creator / Talent' : 'PIC Campaign';
+  const roleLabel = ROLE_LABEL[role];
   // Sign up PIC fieldnya banyak: panel kanan dilebarkan & field dibuat 2 kolom supaya tidak memanjang ke bawah
-  const wide = role === 'pic' && mode === 'signup';
+  const wide = role !== 'creator' && mode === 'signup';
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#eef0ff', padding: '24px' }}>
@@ -163,7 +172,7 @@ export default function PortalLogin() {
               AZERAKOL
             </p>
             <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '0.9rem', fontFamily: f, lineHeight: 1.7, maxWidth: '280px' }}>
-              The campaign portal for creators and PICs working with AzeraKOL. Track your campaigns and progress in one place.
+              The campaign portal for creators, PICs, and managements working with AzeraKOL. Track your campaigns and progress in one place.
             </p>
           </div>
         </div>
@@ -174,8 +183,8 @@ export default function PortalLogin() {
         >
 
           <div style={{ width: '100%', maxWidth: wide ? '820px' : '380px' }}>
-            <div style={{ display: 'flex', background: '#f0eeff', borderRadius: '999px', padding: '4px', marginBottom: '28px' }}>
-              {(['creator', 'pic'] as Role[]).map((r) => (
+            {!fixedRole && <div style={{ display: 'flex', background: '#f0eeff', borderRadius: '999px', padding: '4px', marginBottom: '28px' }}>
+              {(Object.keys(ROLE_LABEL) as Role[]).map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -189,10 +198,10 @@ export default function PortalLogin() {
                     transition: 'all 0.15s',
                   }}
                 >
-                  {r === 'creator' ? 'Creator / Talent' : 'PIC Campaign'}
+                  {ROLE_LABEL[r]}
                 </button>
               ))}
-            </div>
+            </div>}
 
             <h1 style={{ fontFamily: f, fontWeight: 800, fontSize: '1.6rem', color: '#191c20', marginBottom: '8px' }}>
               {mode === 'signin' ? 'Sign In' : 'Create Account'}

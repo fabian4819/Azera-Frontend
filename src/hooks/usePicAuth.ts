@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 export interface PicUser {
   name: string;
   email: string;
+  kind?: 'pic' | 'management';
 }
 
 export function usePicAuth() {
