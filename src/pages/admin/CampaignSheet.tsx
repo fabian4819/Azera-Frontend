@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWaConfirm, useGroupLinkPrompt } from '../../lib/waConfirm';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, Send, UserPlus, X } from 'lucide-react';
 import api from '../../lib/api';
 import SheetGrid, { type Cell, type CellKind } from '../../components/SheetGrid';
 import ReviewStatusCell from '../../components/ReviewStatusCell';
@@ -25,6 +25,7 @@ interface SheetView {
   columns?: ColumnMeta[];
   rowIds?: string[];
   rowStatus?: string[];
+  rowSend?: ('' | 'ready' | 'sent')[];
   rowLinks?: string[];
   rowNotes?: { draft?: string; post?: string }[];
   progressColumns?: ProgressColumn[];
@@ -75,7 +76,7 @@ export default function CampaignSheet() {
     ids.forEach((x) => { if (!ord.has(x)) ord.set(x, ord.size); });
     const idx = ids.map((_, k) => k).sort((a, b) => ord.get(ids[a])! - ord.get(ids[b])!);
     const pick = <T,>(arr?: T[]) => arr && idx.map((k) => arr[k]);
-    return { ...rawView, rows: idx.map((k) => rawView.rows[k]), rowIds: pick(ids), rowStatus: pick(rawView.rowStatus), rowLinks: pick(rawView.rowLinks), rowNotes: pick(rawView.rowNotes) };
+    return { ...rawView, rows: idx.map((k) => rawView.rows[k]), rowIds: pick(ids), rowStatus: pick(rawView.rowStatus), rowSend: pick(rawView.rowSend), rowLinks: pick(rawView.rowLinks), rowNotes: pick(rawView.rowNotes) };
   }, [kind, rawView]);
   // Kolom yang disembunyikan dari client (dashboard & sheet client), dipakai bareng Master & Pendaftar
   const toggleClientHidden = (key: string, hide: boolean) => {
@@ -306,6 +307,30 @@ export default function CampaignSheet() {
   const promptGroupLink = useGroupLinkPrompt();
   // "Lewati" isi link grup cukup sekali per buka halaman, supaya approve beruntun tidak ditanya terus
   const groupLinkSkipped = useRef(false);
+  // Kabar lolos (WA + email) TIDAK otomatis saat client approve: admin kirim per baris atau semua sekaligus.
+  // Link grup WA campaign wajib ada (isi pesan); belum ada = tampil field isi link dulu, batal = tidak terkirim.
+  const [sending, setSending] = useState<string | null>(null);
+  const readyToSend = view?.rowSend?.filter((x) => x === 'ready').length ?? 0;
+  const sendAccepted = async (appId?: string, name?: string) => {
+    if (!id || !(await promptGroupLink(id, view?.campaign.waGroupLink))) return;
+    const waSender = await confirmWa({
+      title: appId ? `Kirim kabar lolos ke ${name ?? 'creator'}` : `Kirim kabar lolos ke ${readyToSend} pendaftar`,
+      description: `Creator dikirimi WA "lolos" + email berisi link portal & link grup campaign.${appId ? '' : ' Yang sudah pernah dikirimi tidak dikirim ulang.'} Akun buzzer milik orang yang sama digabung satu pesan.`,
+      trigger: 'creator_accepted', campaignId: id, confirmLabel: 'Kirim',
+    });
+    if (waSender === null) return;
+    setSending(appId ?? 'all'); setActionError(''); setActionNotice('');
+    try {
+      const res = await api.post(`/admin/campaigns/${id}/applications/send-accepted`, { ...(appId ? { applicationIds: [appId] } : {}), waSender });
+      setActionNotice(`Kabar lolos terkirim ke ${res.data.sent} creator.`);
+      await reloadCurrent();
+    } catch (err) {
+      setActionError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal mengirim. Coba lagi.');
+    } finally {
+      setSending(null);
+    }
+  };
+
   const decide = async (row: number, status: 'accepted' | 'rejected') => {
     const appId = view?.rowIds?.[row];
     if (!appId) return;
@@ -488,6 +513,14 @@ export default function CampaignSheet() {
       display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: 'none',
       background: bg, color, fontSize: '0.72rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1,
     });
+    const send = view?.rowSend?.[row];
+    const sendBtn = send && appId ? (
+      <button type="button" disabled={!!sending} onClick={() => void sendAccepted(appId, String(view?.rows[row]?.[0] ?? 'creator'))}
+        title={send === 'sent' ? 'Sudah dikirimi kabar lolos. Klik untuk kirim ulang.' : 'Kirim kabar lolos (WA + email) ke creator ini'}
+        style={btn(send === 'sent' ? '#f1f3f4' : '#dcf8e5', send === 'sent' ? '#5f6368' : '#128c3e')}>
+        <Send size={12} /> {sending === appId ? 'Mengirim…' : send === 'sent' ? 'Terkirim · ulang' : 'Kirim'}
+      </button>
+    ) : null;
     // Skema "langsung ke client": status = keputusan client, admin tidak approve/reject
     if (view?.campaign.approvalFlow === 'client_only') {
       return (
@@ -499,6 +532,7 @@ export default function CampaignSheet() {
               <Copy size={12} /> {copied === appId ? 'Tersalin' : 'Link'}
             </button>
           )}
+          {sendBtn}
         </span>
       );
     }
@@ -516,6 +550,7 @@ export default function CampaignSheet() {
             <Copy size={12} /> {copied === appId ? 'Tersalin' : 'Link'}
           </button>
         )}
+        {sendBtn}
       </span>
     );
   };
@@ -543,6 +578,12 @@ export default function CampaignSheet() {
             <span title={live ? 'Realtime: pendaftar baru & perubahan status langsung muncul' : 'Menyambung ulang ke server…'} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '0 10px', height: '38px', fontFamily: f, fontSize: '0.75rem', fontWeight: 700, color: live ? '#188038' : '#9a99a6' }}>
               <span className={live ? 'live-dot' : undefined} aria-hidden style={live ? undefined : { width: 8, height: 8, borderRadius: '50%', background: '#c7c8cf' }} /> {live ? 'Live' : 'Menyambung…'}
             </span>
+          )}
+          {kind === 'applicants' && readyToSend > 0 && (
+            <button type="button" disabled={!!sending} onClick={() => void sendAccepted()} title="Kirim kabar lolos ke semua yang sudah di-approve client & belum dikirimi"
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '0 14px', height: '38px', borderRadius: '10px', border: 'none', background: '#128c3e', color: '#fff', fontFamily: f, fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', opacity: sending ? 0.6 : 1 }}>
+              <Send size={14} /> {sending === 'all' ? 'Mengirim…' : `Kirim ke semua yang approved (${readyToSend})`}
+            </button>
           )}
           {kind === 'applicants' && (
             <button type="button" onClick={() => setBulkOpen(true)} title="Tambah banyak pendaftar sekaligus dengan paste dari Google Sheet / Excel"
@@ -610,7 +651,7 @@ export default function CampaignSheet() {
       )}
 
       {bulkOpen && id && <BulkApplicantsModal campaignId={id} onClose={() => setBulkOpen(false)} onDone={() => void reloadCurrent()} />}
-      {kind === 'applicants' && id && <ClientSheetApprove campaignId={id} waGroupLink={view?.campaign.waGroupLink} />}
+      {kind === 'applicants' && id && <ClientSheetApprove campaignId={id} />}
 
       {isRecap && view?.byPic && (
         <div role="tablist" style={{ display: 'flex', gap: '4px', marginBottom: '14px' }}>
