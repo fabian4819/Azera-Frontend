@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { useAppManifest } from '../../lib/useAppManifest';
 import WaConfirmProvider from '../WaConfirmProvider';
 import { Link, useLocation, Outlet } from 'react-router-dom';
-import { LayoutDashboard, Building2, Users, Contact, UserCheck, UserRoundCheck, Smartphone, ImageIcon, Megaphone, Upload, MessageCircle, Inbox, MessageSquareText, Bot, Plug, LogOut, ChevronsLeft, ChevronsRight, FolderOpen, FileText, Receipt, FileSignature, ChevronDown, Wallet, Trophy } from 'lucide-react';
+import { LayoutDashboard, Building2, Users, Contact, UserCheck, UserRoundCheck, Smartphone, ImageIcon, Megaphone, Upload, MessageCircle, Inbox, MessageSquareText, Bot, Plug, LogOut, ChevronsLeft, ChevronsRight, FolderOpen, FileText, Receipt, FileSignature, ChevronDown, Wallet, Trophy, Briefcase } from 'lucide-react';
 import { useAuth, hasOwnerAccess } from '../../hooks/useAuth';
 import BottomNav from './BottomNav';
 
@@ -24,6 +24,7 @@ const navItems = [
   { label: 'Existing Creator', to: '/admin/existing-creators', icon: UserRoundCheck },
   { label: 'Ekstensi KOL Lister', to: '/admin/extension', icon: Plug },
   { label: 'PIC', to: '/admin/pic', icon: UserCheck },
+  { label: 'Management under Azera', to: '/admin/management', icon: Briefcase },
   { label: 'Portfolio', to: '/admin/portfolio', icon: ImageIcon },
   { label: 'Top Creator', to: '/admin/top-creators', icon: Trophy },
 ];
@@ -55,7 +56,8 @@ const pageTitles: Record<string, string> = {
   '/admin/campaign-creators': 'Creator Campaign',
   '/admin/existing-creators': 'Existing Creator (sebelum platform)',
   '/admin/extension': 'Ekstensi KOL Lister',
-  '/admin/pic': 'PIC / Handle-by',
+  '/admin/pic': 'PIC',
+  '/admin/management': 'Management under Azera (Handle by)',
   '/admin/portfolio': 'Portfolio Manager',
   '/admin/documents/quotation': 'Document: Quotation',
   '/admin/documents/invoice': 'Document: Invoice',

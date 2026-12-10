@@ -11,10 +11,11 @@ interface PicUserItem {
 }
 
 // Tabel ala Sheets (cari, filter & urut per kolom, bekukan, sembunyikan kolom). WhatsApp & link jadi klik-able otomatis.
-const HEADERS = ['Tipe', 'Management/Agency', 'Kota', 'PIC', 'Jabatan', 'WhatsApp', 'WA Back Up', 'Email', 'Sosial Media', 'Portfolio', 'KTP', 'Campaign', 'Tanggal Daftar'];
+const HEADERS = ['Management/Agency', 'Kota', 'PIC', 'Jabatan', 'WhatsApp', 'WA Back Up', 'Email', 'Sosial Media', 'Portfolio', 'KTP', 'Campaign', 'Tanggal Daftar'];
 const KTP_COL = HEADERS.indexOf('KTP');
 
-export default function PicUsers() {
+/** Menu PIC & menu Management under Azera: data akun sama (PicUser), dipisah per kind. Akun lama tanpa kind = PIC. */
+export default function PicUsers({ kind = 'pic' }: { kind?: 'pic' | 'management' }) {
   const [picUsers, setPicUsers] = useState<PicUserItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -35,8 +36,9 @@ export default function PicUsers() {
     return () => window.clearTimeout(timeoutId);
   }, []);
 
-  const rows = picUsers.map((p) => [
-    p.kind === 'management' ? 'Management' : 'PIC', p.name, p.city || '', p.ownerName || '', p.position || '', p.phone, p.backupPhone || '', p.email,
+  const list = picUsers.filter((p) => (p.kind ?? 'pic') === kind);
+  const rows = list.map((p) => [
+    p.name, p.city || '', p.ownerName || '', p.position || '', p.phone, p.backupPhone || '', p.email,
     p.socialMedia || '', p.portfolio || '', p.ktpUrl || '',
     p.campaignIds.map((c) => c.name).join(', '),
     p.createdAt.slice(0, 10), // YYYY-MM-DD supaya urut tanggal benar
@@ -44,13 +46,13 @@ export default function PicUsers() {
 
   return (
     <div>
-      <PicGroupLinkSetting />
+      {kind === 'pic' && <PicGroupLinkSetting />}
       <SignupLinks />
       <SheetGrid
-        storageKey="admin:pic-users"
+        storageKey={`admin:${kind}-users`}
         headers={HEADERS}
         rows={rows}
-        emptyText={loading ? 'Memuat...' : 'Belum ada akun PIC yang sign up.'}
+        emptyText={loading ? 'Memuat...' : `Belum ada akun ${kind === 'pic' ? 'PIC' : 'management'} yang sign up.`}
         hint={(
           <button onClick={() => void fetchPicUsers()} aria-label="Muat ulang" title="Muat ulang"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '36px', height: '36px', borderRadius: '10px', border: '1.5px solid #c7c8cf', background: 'white', cursor: 'pointer', color: '#777683' }}>
@@ -60,7 +62,7 @@ export default function PicUsers() {
         customCell={(_r, c, v) => (c === KTP_COL && v
           ? <a href={String(v)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: '#6728e4', fontWeight: 600 }}>Lihat KTP</a>
           : undefined)}
-        footer={` · ${picUsers.length} akun PIC/Management`}
+        footer={` · ${list.length} akun ${kind === 'pic' ? 'PIC' : 'Management'}`}
       />
     </div>
   );

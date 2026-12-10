@@ -194,7 +194,8 @@ export default function App() {
             <Route path="existing-creators" element={<ExistingCreators />} />
             <Route path="creators/:id" element={<CreatorDetail />} />
             <Route path="extension" element={<ExtensionConnect />} />
-            <Route path="pic" element={<PicUsers />} />
+            <Route path="pic" element={<PicUsers key="pic" />} />
+            <Route path="management" element={<PicUsers key="management" kind="management" />} />
             <Route path="top-creators" element={<TopCreators />} />
             <Route path="portfolio" element={<PortfolioManager />} />
           </Route>
