@@ -78,6 +78,20 @@ export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: 
     setError('');
   };
 
+  // KTP dibaca ke memori saat dipilih: file dari Drive/galeri cloud di Chrome Android dibaca ulang saat submit
+  // dan bisa gagal (request batal sebelum terkirim, muncul error generik). Gagal baca = kasih tahu sekarang.
+  const pickKtp = async (file: File | undefined) => {
+    setPicKtp(null);
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { setError('File KTP maksimal 5MB. Pilih foto yang lebih kecil.'); return; }
+    try {
+      setPicKtp(new File([await file.arrayBuffer()], file.name, { type: file.type }));
+      setError('');
+    } catch {
+      setError('File KTP tidak bisa dibaca. Simpan dulu fotonya ke HP (unduh dari Drive), lalu pilih ulang.');
+    }
+  };
+
   const checkPhoneEmail = async (value: string) => {
     if (mode !== 'signup' || !/^08[0-9]{8,11}$/.test(value)) return;
     setCheckingPhone(true);
@@ -122,8 +136,11 @@ export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: 
         navigate('/pic/campaigns');
       }
     } catch (err: unknown) {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setError(message || 'Something went wrong. Please try again.');
+      const e = err as { response?: { data?: { message?: string } } };
+      // Tanpa response = request tidak sampai server (koneksi putus / file upload gagal dibaca browser)
+      setError(e?.response?.data?.message || (!e?.response
+        ? 'Gagal terkirim: cek koneksi internet. Kalau masih gagal, pilih ulang file KTP dari penyimpanan HP lalu coba lagi.'
+        : 'Something went wrong. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -333,7 +350,7 @@ export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: 
                       </div>
                       <div style={{ marginBottom: '16px' }}>
                         <label style={labelStyle}>Upload KTP PIC/Owner * <span style={{ fontWeight: 400, color: '#8a8a99' }}>(foto/PDF, maks. 5MB)</span></label>
-                        <input type="file" accept="image/*,application/pdf" onChange={(e) => setPicKtp(e.target.files?.[0] ?? null)} required style={{ ...inputStyle, padding: '10px 14px' }} />
+                        <input type="file" accept="image/*,application/pdf" onChange={(e) => void pickKtp(e.target.files?.[0])} required style={{ ...inputStyle, padding: '10px 14px' }} />
                       </div>
                     </>
                   )}
