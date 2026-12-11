@@ -43,6 +43,7 @@ const CampaignSheet = lazy(() => import('./pages/admin/CampaignSheet'));
 const Import = lazy(() => import('./pages/admin/Import'));
 const ExistingCreators = lazy(() => import('./pages/admin/ExistingCreators'));
 const WhatsAppAdmin = lazy(() => import('./pages/admin/WhatsAppAdmin'));
+const TagBot = lazy(() => import('./pages/admin/TagBot'));
 const Documents = lazy(() => import('./pages/admin/Documents'));
 const FinanceRecap = lazy(() => import('./pages/admin/FinanceRecap'));
 const WhatsApp = lazy(() => import('./pages/admin/WhatsApp'));
@@ -183,6 +184,7 @@ export default function App() {
             <Route path="finance-recap" element={<OwnerOnly><FinanceRecap /></OwnerOnly>} />
             <Route path="whatsapp" element={<WhatsApp />} />
             <Route path="whatsapp-admin" element={<WhatsAppAdmin />} />
+            <Route path="tag-bot" element={<TagBot />} />
             <Route path="whatsapp/inbox" element={<NoDeveloper><WhatsAppInbox /></NoDeveloper>} />
             <Route path="wa-templates" element={<WaTemplates />} />
             <Route path="lead-bot-templates" element={<LeadBotTemplates />} />
