@@ -9,7 +9,7 @@ import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
 import ClientColumnsCard, { type ClientColumn } from './ClientColumnsCard';
 import { APPROVAL_FLOW_OPTIONS, approvalFlowLabel, type ApprovalFlow } from '../../lib/approvalFlow';
-import { buildBroadcast } from '../../lib/broadcast';
+import { buildBroadcast, visitDateText } from '../../lib/broadcast';
 import { SiInstagram, SiTiktok, SiThreads, SiX } from 'react-icons/si';
 import type { IconType } from 'react-icons';
 import api from '../../lib/api';
@@ -133,7 +133,8 @@ export default function CampaignDetail() {
         api.get(`/admin/campaigns/${id}/pic`),
         api.get('/admin/pic').catch(() => ({ data: [] })),
       ]);
-      setAllPics(allRes.data);
+      // Akun management (handle by) bukan pilihan PIC
+      setAllPics(allRes.data.filter((p: { kind?: string }) => p.kind !== 'management'));
       setCampaign(cRes.data);
       setBriefDraft(cRes.data.briefContent || '');
       setWaGroupLinkDraft(cRes.data.waGroupLink || '');
@@ -256,7 +257,7 @@ export default function CampaignDetail() {
           <h2 style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: '1.4rem', color: '#191c20' }}>{campaign.name}</h2>
           {(campaign.eventDetails?.location || campaign.eventDetails?.date || campaign.eventDetails?.timeWindow) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', marginTop: '8px', fontFamily: "var(--font-display)", fontSize: '0.84rem', color: '#464652' }}>
-              {campaign.eventDetails.date && <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CalendarDays size={15} color="#6728e4" /> Visit {fmtDate(campaign.eventDetails.date)}</span>}
+              {campaign.eventDetails.date && <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CalendarDays size={15} color="#6728e4" /> Visit {visitDateText(campaign.eventDetails.date)}</span>}
               {campaign.eventDetails.timeWindow && <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Clock size={15} color="#6728e4" /> {campaign.eventDetails.timeWindow}</span>}
               {campaign.eventDetails.location && <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={15} color="#6728e4" /> {campaign.eventDetails.location}</span>}
             </div>
@@ -494,7 +495,6 @@ const PLATFORM_META: Record<string, { name: string; icon: IconType; color: strin
 };
 /** Link apply pendek yang dipakai di teks broadcast */
 const applyUrlOf = (c: { applySlug: string }) => `${window.location.origin}/apply/${shortApplyCode(c.applySlug)}`;
-const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }) : '');
 const rp = (n?: number) => (n ? `Rp${n.toLocaleString('id-ID')}` : '');
 const font = "var(--font-display)";
 
@@ -571,7 +571,7 @@ function CampaignInfo({ campaign: c, onSaved }: { campaign: Campaign; onSaved: (
               <Block title="Visit">
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {ev.location && <Chip tone="gray">{ev.location}</Chip>}
-                  {ev.date && <Chip tone="gray">{fmtDate(ev.date)}</Chip>}
+                  {ev.date && <Chip tone="gray">{visitDateText(ev.date)}</Chip>}
                   {ev.timeWindow && <Chip tone="gray">{ev.timeWindow}</Chip>}
                 </div>
               </Block>
@@ -644,7 +644,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   const [feeNote, setFeeNote] = useState(c.feeNote || '');
   const [infoLink, setInfoLink] = useState(c.infoLink || '');
   const [visitLocation, setVisitLocation] = useState(c.eventDetails?.location || '');
-  const [visitDate, setVisitDate] = useState(c.eventDetails?.date ? c.eventDetails.date.slice(0, 10) : '');
+  const [visitDate, setVisitDate] = useState(visitDateText(c.eventDetails?.date));
   const [visitTime, setVisitTime] = useState(c.eventDetails?.timeWindow || '');
   const [platforms, setPlatforms] = useState<string[]>(c.criteria.platforms || []);
   const [minFollowers, setMinFollowers] = useState<Record<string, string>>(
@@ -671,7 +671,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
         benefits: lines(benefits), requirements: lines(requirements), deliverables: lines(deliverables),
         fee: { creatorFee: numOrUndef(creatorFee), picFee: numOrUndef(picFee), mgFee: numOrUndef(mgFee) },
         feeNote: feeNote.trim(), infoLink: infoLink.trim(),
-        eventDetails: { location: visitLocation.trim(), date: visitDate || null, timeWindow: visitTime.trim() },
+        eventDetails: { location: visitLocation.trim(), date: visitDate.trim() || null, timeWindow: visitTime.trim() },
         approvalFlow,
         criteria: {
           ...c.criteria, platforms, niches, avgMetrics, threadsRecentViews: platforms.includes('threads') && threadsRecentViews, buzzerMax: buzzerMaxFrom(buzzer, platforms),
@@ -721,7 +721,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0 12px' }}>
         {field('Lokasi Visit', <input value={visitLocation} onChange={(e) => setVisitLocation(e.target.value)} placeholder="Opsional" style={editInput} />)}
-        {field('Tanggal Visit', <input type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} style={editInput} />)}
+        {field('Tanggal Visit', <input value={visitDate} onChange={(e) => setVisitDate(e.target.value)} placeholder="12-26 Desember 2026 / 14 & 17 Desember 2026" style={editInput} />)}
         {field('Jam Visit', <input value={visitTime} onChange={(e) => setVisitTime(e.target.value)} placeholder="09.00–12.00 WIB" style={editInput} />)}
       </div>
       {field('Skema Lolos Creator', (

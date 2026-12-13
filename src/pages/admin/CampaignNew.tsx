@@ -130,7 +130,7 @@ export default function CampaignNew() {
 
   useEffect(() => {
     api.get('/admin/brands').then((res) => setBrands(res.data)).catch(() => setBrands([]));
-    api.get('/admin/pic').then((res) => setAllPics(res.data)).catch(() => setAllPics([]));
+    api.get('/admin/pic').then((res) => setAllPics(res.data.filter((p: { kind?: string }) => p.kind !== 'management'))).catch(() => setAllPics([]));
     fetch(`${WILAYAH_API}/provinces.json`).then((r) => r.json()).then(setProvinceOptions).catch(() => setProvinceOptions([]));
   }, []);
 
@@ -210,7 +210,7 @@ export default function CampaignNew() {
         type,
         // Visit opsional untuk semua tipe campaign (bukan cuma offline/event)
         approvalFlow,
-        eventDetails: eventLocation.trim() || eventDate || eventTimeWindow.trim() ? { location: eventLocation.trim(), date: eventDate || undefined, timeWindow: eventTimeWindow.trim() } : undefined,
+        eventDetails: eventLocation.trim() || eventDate.trim() || eventTimeWindow.trim() ? { location: eventLocation.trim(), date: eventDate.trim() || undefined, timeWindow: eventTimeWindow.trim() } : undefined,
       });
       // PIC yang dicentang di tahap 2, best-effort, campaign sudah terbuat
       await Promise.all(allPics.filter((p) => picIds.includes(p._id)).map((p) => api.post(`/admin/campaigns/${res.data._id}/pic`, { email: p.email }).catch(() => undefined)));
@@ -293,7 +293,7 @@ export default function CampaignNew() {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }} className="form-2col">
               <div>
                 <label style={labelStyle}>Tanggal Visit</label>
-                <input value={eventDate} onChange={(e) => setEventDate(e.target.value)} type="date" style={inputStyle} />
+                <input value={eventDate} onChange={(e) => setEventDate(e.target.value)} placeholder="12-26 Desember 2026" style={inputStyle} />
               </div>
               <div>
                 <label style={labelStyle}>Jam</label>

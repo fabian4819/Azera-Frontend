@@ -18,13 +18,18 @@ const k = (n: number) => `${(n / 1000).toLocaleString('id-ID')}k`;
 const list = (xs: string[] = []) =>
   xs.map((x) => x.trim()).filter(Boolean).map((x) => (/^[\p{L}\p{N}]/u.test(x) ? `- ${x}` : x)).join('\n');
 
+/** Tanggal visit: teks bebas, atau tanggal ISO dari campaign lama (dulu date picker) */
+export function visitDateText(d?: string): string {
+  if (!d) return '';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(d)) return d;
+  return new Date(d).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' });
+}
+
 export function buildBroadcast(c: BroadcastInput, applyUrl: string): string {
   const sections: string[] = [`*${c.name} | AZERA* ✨`];
 
   const ev = c.eventDetails;
-  const when = ev?.date
-    ? new Date(ev.date).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })
-    : '';
+  const when = visitDateText(ev?.date);
   const info = [ev?.location && `📍 ${ev.location}`, when && `📅 ${when}`, ev?.timeWindow && `🕓 ${ev.timeWindow}`].filter(Boolean);
   if (info.length) sections.push(info.join('\n'));
 

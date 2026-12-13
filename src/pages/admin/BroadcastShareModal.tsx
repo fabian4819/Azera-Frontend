@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, Check, Send, X, Users, UserRound, Table2, Save, Briefcase } from 'lucide-react';
+import { Copy, Check, Send, X, Users, UserRound, Table2, Save, Briefcase, Clock } from 'lucide-react';
 import api from '../../lib/api';
 import Creators from './Creators';
 import ChecklistDropdown from '../../components/ui/ChecklistDropdown';
@@ -11,6 +11,18 @@ interface Group { jid: string; name?: string }
 interface Pic { _id: string; name: string; ownerName?: string; phone?: string }
 interface Sender { id: string; status: string; connectedNumber: string | null }
 const SENDER_LABELS: Record<string, string> = { partnership: 'Partnership / Brand', creator: 'Creator / KOL', developer: 'Developer (lokal)' };
+
+interface Scheduled { _id: string; sendAt: string; status: 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled'; kind: 'group' | 'creator' | 'pic'; sent?: number; error?: string; request: { groupJids?: string[]; creatorIds?: string[]; picIds?: string[] } }
+const KIND_LABEL = { group: 'grup', creator: 'creator', pic: 'PIC' } as const;
+const STATUS_LABEL = { pending: 'Terjadwal', sending: 'Mengirim', sent: 'Terkirim', failed: 'Gagal', cancelled: 'Dibatalkan' } as const;
+const fmtWhen = (d: string | Date) => new Date(d).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** Default jadwal: besok jam 07:00 (format input datetime-local, waktu lokal) */
+const tomorrow7 = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T07:00`;
+};
 
 /** Grup listing Azera yang otomatis tercentang */
 const isDefaultGroup = (name = '') => {
@@ -62,6 +74,23 @@ export function BroadcastSharePanel({ campaignId, text, onTextChange: setText, o
   const [allCreatorsOpen, setAllCreatorsOpen] = useState(false);
   const [senders, setSenders] = useState<Sender[]>([]);
   const [bot, setBot] = useState('');
+  const [scheduleOn, setScheduleOn] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(tomorrow7);
+  const [scheduled, setScheduled] = useState<Scheduled[]>([]);
+
+  const loadScheduled = () => {
+    api.get(`/admin/campaigns/${campaignId}/share/scheduled`).then((r) => setScheduled(r.data)).catch(() => undefined);
+  };
+  useEffect(loadScheduled, [campaignId]);
+
+  const cancelScheduled = async (sid: string) => {
+    try {
+      await api.delete(`/admin/campaigns/${campaignId}/share/scheduled/${sid}`);
+    } catch (err: unknown) {
+      setStatus({ ok: false, text: (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal membatalkan jadwal.' });
+    }
+    loadScheduled();
+  };
 
   useEffect(() => {
     api.get('/admin/creators').then((r) => {
@@ -144,13 +173,20 @@ export function BroadcastSharePanel({ campaignId, text, onTextChange: setText, o
     try {
       await persist();
       const target = kind === 'group' ? { groupJids: ids, tagAllJids: tagAllIds.filter((j) => ids.includes(j)) } : kind === 'creator' ? { creatorIds: ids } : { picIds: ids };
-      const res = await api.post(`/admin/campaigns/${campaignId}/share`, { message: text, bot, ...target });
+      const when = scheduleOn ? new Date(scheduleAt) : null;
+      if (when && Number.isNaN(when.getTime())) throw new Error('Isi waktu jadwal dulu.');
+      const res = await api.post(`/admin/campaigns/${campaignId}/share`, { message: text, bot, ...target, ...(when ? { scheduleAt: when.toISOString() } : {}) });
       saveLast(kind === 'group' ? `groups:${bot}` : kind === 'creator' ? 'creators' : 'pics', ids);
       if (kind === 'group') saveLast(`tagall:${bot}`, tagAllIds);
+      if (when) {
+        setStatus({ ok: true, text: `Dijadwalkan: ${ids.length} ${KIND_LABEL[kind]} dikirim ${fmtWhen(when)} (WA ${SENDER_LABELS[bot] ?? bot}). Teks yang dikirim = teks saat ini.` });
+        loadScheduled();
+        return;
+      }
       const failed: string[] = res.data.failed || [];
       setStatus({ ok: !failed.length, text: `${res.data.sent} pesan masuk antrian kirim (WA ${SENDER_LABELS[bot] ?? bot})${failed.length ? `, ${failed.length} gagal (nomor tidak valid)` : ''}.` });
     } catch (err: unknown) {
-      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      const message = (err as { response?: { data?: { message?: string } } })?.response?.data?.message || (err as Error)?.message;
       setStatus({ ok: false, text: message || 'Gagal share broadcast.' });
     } finally {
       setBusy(null);
@@ -159,7 +195,7 @@ export function BroadcastSharePanel({ campaignId, text, onTextChange: setText, o
 
   const shareBtn = (kind: 'group' | 'creator' | 'pic', label: string, Icon: typeof Users, count: number) => (
     <button onClick={() => void share(kind)} disabled={busy !== null || !count} className="btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '10px', fontSize: '0.82rem', opacity: busy !== null || !count ? 0.6 : 1 }}>
-      <Icon size={15} /> {busy === kind ? 'Mengirim...' : `${label}${count ? ` (${count})` : ''}`}
+      {scheduleOn ? <Clock size={15} /> : <Icon size={15} />} {busy === kind ? 'Mengirim...' : `${scheduleOn ? label.replace('Share', 'Jadwalkan') : label}${count ? ` (${count})` : ''}`}
     </button>
   );
 
@@ -186,6 +222,17 @@ export function BroadcastSharePanel({ campaignId, text, onTextChange: setText, o
             </option>
           ))}
         </select>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '0.8rem', color: '#191c20', fontFamily: font, cursor: 'pointer' }}>
+            <input type="checkbox" checked={scheduleOn} onChange={(e) => setScheduleOn(e.target.checked)} style={{ width: '17px', height: '17px', accentColor: '#6728e4' }} />
+            Jadwalkan kirim
+          </label>
+          {scheduleOn && (
+            <input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} aria-label="Waktu kirim"
+              style={{ padding: '8px 12px', borderRadius: '10px', border: '1.5px solid #c7c8cf', fontSize: '0.84rem', fontFamily: font, background: 'white' }} />
+          )}
+        </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
           <div>
@@ -220,6 +267,26 @@ export function BroadcastSharePanel({ campaignId, text, onTextChange: setText, o
               </div>
               <Creators scope="share" selected={creatorIds} onSelectedChange={setCreatorIds} />
             </div>
+          </div>
+        )}
+
+        {scheduled.length > 0 && (
+          <div style={{ marginTop: '16px', border: '1px solid #e1e0ff', borderRadius: '12px', padding: '12px 14px' }}>
+            <p style={{ fontWeight: 700, fontSize: '0.82rem', color: '#191c20', fontFamily: font, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}><Clock size={14} color="#6728e4" /> Jadwal kirim</p>
+            {scheduled.map((x) => {
+              const n = (x.request.groupJids?.length || 0) + (x.request.creatorIds?.length || 0) + (x.request.picIds?.length || 0);
+              return (
+                <div key={x._id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '6px 0', borderTop: '1px solid #f0eeff', fontSize: '0.8rem', fontFamily: font }}>
+                  <span style={{ color: '#191c20' }}>
+                    {fmtWhen(x.sendAt)} · {n} {KIND_LABEL[x.kind]}{' '}
+                    <span style={{ color: x.status === 'failed' ? '#ba1a1a' : x.status === 'sent' ? '#1e7e34' : '#777683' }}>· {STATUS_LABEL[x.status]}{x.error ? ` (${x.error})` : ''}</span>
+                  </span>
+                  {x.status === 'pending' && (
+                    <button onClick={() => void cancelScheduled(x._id)} style={{ background: 'none', border: 'none', color: '#ba1a1a', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', fontFamily: font }}>Batal</button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
