@@ -6,14 +6,14 @@ import { NICHES } from '../lib/niches';
 import PageHero from '../components/sections/PageHero';
 import { ApplyIllustration } from '../components/illustrations';
 import { WILAYAH_API, type WilayahOption } from '../lib/wilayah';
-import { PLATFORM_LABELS, applyOrder, defaultApplyKeys } from '../lib/applyForm';
+import { PLATFORM_LABELS, applyOrder, defaultApplyKeys, talentConfirmLast } from '../lib/applyForm';
 import ApplySocialField from '../components/ApplySocialField';
 import BuzzerSocialField, { type SocialDraft } from '../components/BuzzerSocialField';
 
 type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'file';
 interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
 interface PicOption { _id: string; name: string }
-interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
+interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; age?: boolean; gender?: boolean; order?: string[]; descriptions?: Record<string, string> }
 
 interface CampaignInfo {
   name: string;
@@ -117,7 +117,9 @@ export default function CampaignApply() {
   const [socials, setSocials] = useState<Record<string, { username: string; followers: string }>>(draft.socials ?? {});
   const [buzzerAccounts, setBuzzerAccounts] = useState<Record<string, SocialDraft[]>>(draft.buzzerAccounts ?? {});
   const [recentViews, setRecentViews] = useState<string>(draft.recentViews ?? '');
-  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts, recentViews });
+  const [age, setAge] = useState<string>(draft.age ?? '');
+  const [gender, setGender] = useState<string>(draft.gender ?? '');
+  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts, recentViews, age, gender });
   useEffect(() => {
     if (submitted) return;
     try { localStorage.setItem(draftKey, draftJson); } catch { /* storage penuh/diblokir: draft dilewati */ }
@@ -205,7 +207,10 @@ export default function CampaignApply() {
 
   // Urutan field dari builder admin (drag), field default + custom dalam satu daftar
   const customById = new Map((campaign?.customFields || []).map((f) => [f.id, f]));
-  const orderedKeys = applyOrder(fields.order, defaultApplyKeys({ askDomicile, platforms, customIds: [...customById.keys()] })).filter((k) => k !== 'niches' || fields.niches !== false);
+  const orderedKeys = talentConfirmLast(
+    applyOrder(fields.order, defaultApplyKeys({ askDomicile, platforms, customIds: [...customById.keys()], age: fields.age, gender: fields.gender })).filter((k) => k !== 'niches' || fields.niches !== false),
+    campaign?.customFields || [],
+  );
   const nichesRequired = fields.niches !== false && fields.nichesRequired !== false;
   const descStyle: React.CSSProperties = { fontSize: '0.78rem', color: '#777683', margin: '-2px 0 8px', lineHeight: 1.5, whiteSpace: 'pre-wrap', fontFamily: "var(--font-display)" };
   const fieldDesc = (key: string) => fields.descriptions?.[key] ? <p style={descStyle}><Linkified text={fields.descriptions[key]} /></p> : null;
@@ -257,6 +262,14 @@ export default function CampaignApply() {
       setSubmitError('Provinsi dan kota wajib diisi.');
       return;
     }
+    if (fields.age && !(Number.isInteger(Number(age)) && Number(age) >= 10 && Number(age) <= 100)) {
+      setSubmitError('Usia wajib diisi (angka 10-100).');
+      return;
+    }
+    if (fields.gender && !gender) {
+      setSubmitError('Gender wajib dipilih.');
+      return;
+    }
     const accountsOf = (p: string) => (buzzerAccounts[p]?.length ? buzzerAccounts[p] : [{ username: '', followers: '' }]);
     const missingSocial = isBuzzer
       ? platforms.find((p) => accountsOf(p).some((a) => !a.username.trim() || a.followers === ''))
@@ -302,6 +315,8 @@ export default function CampaignApply() {
         picUserId: showPic ? picUserId : undefined,
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
+        ...(fields.age ? { age: Number(age) } : {}),
+        ...(fields.gender ? { gender } : {}),
         ...(askRecentViews && !isBuzzer ? { threadsRecentViews: recentViews } : {}),
       });
       try { localStorage.removeItem(draftKey); } catch { /* abaikan */ }
@@ -466,6 +481,23 @@ export default function CampaignApply() {
               </select>
             </div>
           </div>
+          </div>
+                );
+                case 'age': return (
+          <div style={{ marginBottom: '18px' }}>
+            <label style={labelStyle}>Usia *</label>
+            {fieldDesc('age')}
+            <input type="number" inputMode="numeric" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Contoh: 24" style={inputStyle} />
+          </div>
+                );
+                case 'gender': return (
+          <div style={{ marginBottom: '18px' }}>
+            <label style={labelStyle}>Gender *</label>
+            {fieldDesc('gender')}
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <Pill label="Male" selected={gender === 'male'} onClick={() => setGender('male')} />
+              <Pill label="Female" selected={gender === 'female'} onClick={() => setGender('female')} />
+            </div>
           </div>
                 );
                 case 'pic': return showPic && (

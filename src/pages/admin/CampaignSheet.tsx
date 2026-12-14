@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWaConfirm, useGroupLinkPrompt } from '../../lib/waConfirm';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, Send, UserPlus, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw, Send, Trash2, UserPlus, X } from 'lucide-react';
 import api from '../../lib/api';
 import SheetGrid, { type Cell, type CellKind } from '../../components/SheetGrid';
 import ReviewStatusCell from '../../components/ReviewStatusCell';
@@ -17,7 +17,7 @@ const GRID = '#e2e3e3';
 
 interface ColumnMeta { key: string; progressId?: string; kind?: CellKind; access: Access; clientHidden?: boolean; submission?: { type: 'draft' | 'post'; review?: boolean } }
 interface SheetView {
-  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only'; waGroupLink?: string; clientHiddenColumns?: string[] };
+  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only'; waGroupLink?: string; clientHiddenColumns?: string[]; applicantColumns?: { id: string; label: string }[] };
   headers: string[];
   rows: Cell[][];
   totals?: Cell[];
@@ -185,6 +185,15 @@ export default function CampaignSheet() {
 
   const editCell = async (row: number, col: number, value: string) => {
     const meta = view?.columns?.[col];
+    if (kind === 'applicants') {
+      try {
+        await api.patch(`/admin/campaigns/${id}/sheet/applicant-cell`, { applicationId: view?.rowIds?.[row], columnKey: meta?.key, value });
+      } catch (err) {
+        setActionError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal menyimpan sel. Coba lagi.');
+      }
+      await reloadCurrent();
+      return;
+    }
     if (kind === 'recap') {
       await api.patch(`/admin/campaigns/${id}/sheet/recap-cell`, { applicationId: view?.rowIds?.[row], columnKey: meta?.key, value });
       await reloadCurrent();
@@ -244,6 +253,12 @@ export default function CampaignSheet() {
       setActionError('Gagal menyimpan pengaturan kolom. Coba lagi.');
     }
   };
+  // Tab Pendaftar: kolom catatan bebas admin, baru dibuat = disembunyikan dari client (bisa ditampilkan lewat menu header)
+  const addApplicantColumn = (label: string) => saveCampaign({
+    applicantColumns: [...(view?.campaign.applicantColumns ?? []), { id: crypto.randomUUID(), label }],
+    clientHiddenColumns: [...new Set([...(view?.campaign.clientHiddenColumns ?? []), label])],
+  });
+  const removeApplicantColumn = (colId: string) => saveCampaign({ applicantColumns: (view?.campaign.applicantColumns ?? []).filter((c) => c.id !== colId) });
   // Urutan & nama kolom per campaign: berlaku juga di dashboard client/PIC/creator dan Google Sheet
   const moveColumn = (from: number, to: number) => {
     const keys = (view?.columns ?? []).map((c) => c.key);
@@ -305,8 +320,7 @@ export default function CampaignSheet() {
 
   const confirmWa = useWaConfirm();
   const promptGroupLink = useGroupLinkPrompt();
-  // "Lewati" isi link grup cukup sekali per buka halaman, supaya approve beruntun tidak ditanya terus
-  const groupLinkSkipped = useRef(false);
+  // Approve di sini cuma kurasi (tidak kirim apa-apa ke creator), jadi link grup baru ditanya saat Kirim kabar lolos.
   // Kabar lolos (WA + email) TIDAK otomatis saat client approve: admin kirim per baris atau semua sekaligus.
   // Link grup WA campaign wajib ada (isi pesan); belum ada = tampil field isi link dulu, batal = tidak terkirim.
   const [sending, setSending] = useState<string | null>(null);
@@ -334,10 +348,6 @@ export default function CampaignSheet() {
   const decide = async (row: number, status: 'accepted' | 'rejected') => {
     const appId = view?.rowIds?.[row];
     if (!appId) return;
-    if (status === 'accepted' && id && !groupLinkSkipped.current) {
-      if (!(await promptGroupLink(id, view?.campaign.waGroupLink))) return;
-      if (!view?.campaign.waGroupLink) groupLinkSkipped.current = true;
-    }
     setDeciding(appId);
     setActionError('');
     try {
@@ -446,10 +456,6 @@ export default function CampaignSheet() {
   };
   const bulkDecide = async (rows: number[], status: 'accepted' | 'rejected', clear: () => void) => {
     const ids = rows.map((r) => view?.rowIds?.[r]).filter((x): x is string => Boolean(x));
-    if (status === 'accepted' && id && !groupLinkSkipped.current) {
-      if (!(await promptGroupLink(id, view?.campaign.waGroupLink))) return;
-      if (!view?.campaign.waGroupLink) groupLinkSkipped.current = true;
-    }
     await runBulk(status === 'accepted' ? 'Approve' : 'Reject', ids, (appId) => api.patch(`/admin/applications/${appId}`, { status }), clear);
   };
   const bulkPaid = async (rows: number[], paid: boolean, clear: () => void) => {
@@ -716,7 +722,7 @@ export default function CampaignSheet() {
             : tab.hint}
           emptyText={tab.empty}
           canEdit={isMaster ? (_row, col) => Boolean(view.columns?.[col]?.progressId || (view.columns?.[col]?.submission && !view.columns[col].submission?.review))
-            : isRecap ? (_row, col) => view.columns?.[col]?.access === 'edit'
+            : isRecap || kind === 'applicants' ? (_row, col) => view.columns?.[col]?.access === 'edit'
               : undefined}
           customCell={isMaster ? reviewCell : undefined}
           kindOf={(col) => view.columns?.[col]?.kind}
@@ -728,7 +734,15 @@ export default function CampaignSheet() {
           bulkActions={kind === 'applicants' ? (rows, clear) => (<>{bulkBtn('Approve', () => void bulkDecide(rows, 'accepted', clear), 'ok')}{bulkBtn('Reject', () => void bulkDecide(rows, 'rejected', clear), 'bad')}</>)
             : isRecap ? (rows, clear) => (<>{bulkBtn('Tandai Lunas', () => void bulkPaid(rows, true, clear), 'ok')}{bulkBtn('Tandai Belum Lunas', () => void bulkPaid(rows, false, clear))}</>)
               : undefined}
-          columnMenu={isMaster ? columnMenu : kind === 'applicants' ? (col) => clientHiddenToggle(view.headers[col], Boolean(view.campaign.clientHiddenColumns?.includes(view.headers[col]))) : undefined}
+          columnMenu={isMaster ? columnMenu : kind === 'applicants' ? (col, close) => (<>
+            {clientHiddenToggle(view.headers[col], Boolean(view.campaign.clientHiddenColumns?.includes(view.headers[col])))}
+            {view.columns?.[col]?.key.startsWith('note:') && (
+              <button type="button" onClick={() => { close(); void removeApplicantColumn(view.columns![col].key.slice(5)); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '8px 12px', border: 'none', background: 'none', cursor: 'pointer', color: '#ba1a1a', fontSize: '0.8rem', fontFamily: f }}>
+                <Trash2 size={14} /> Hapus kolom
+              </button>
+            )}
+          </>) : undefined}
           searchHighlight
           onMoveColumn={isMaster ? moveColumn : undefined}
           headerIcon={isMaster ? (col) => (view.columns?.[col] ? (
@@ -738,11 +752,29 @@ export default function CampaignSheet() {
             </span>
           ) : null) : kind === 'applicants' ? (col) => (view.campaign.clientHiddenColumns?.includes(view.headers[col])
             ? <span title="Disembunyikan dari client" style={{ display: 'flex' }}><EyeOff size={12} color="#c2410c" /></span> : null) : undefined}
-          addColumnMenu={isMaster ? (close) => <AddColumnMenu onAdd={(cols) => { close(); void saveColumns([...progressCols, ...cols]); }} /> : undefined}
+          addColumnMenu={isMaster ? (close) => <AddColumnMenu onAdd={(cols) => { close(); void saveColumns([...progressCols, ...cols]); }} />
+            : kind === 'applicants' ? (close) => <AddApplicantColumn onAdd={(label) => { close(); void addApplicantColumn(label); }} /> : undefined}
           footer=" · Data langsung dari database, sama dengan yang disinkron ke Google Sheets."
         />
       )}
 
+    </div>
+  );
+}
+
+function AddApplicantColumn({ onAdd }: { onAdd: (label: string) => void }) {
+  const [label, setLabel] = useState('');
+  const submit = () => { if (label.trim()) onAdd(label.trim()); };
+  return (
+    <div style={{ padding: '8px 12px', display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '220px' }}>
+      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#464652' }}>Kolom catatan baru</span>
+      <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+        placeholder="Nama kolom, mis. Catatan" maxLength={60}
+        style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #c9b6f7', fontSize: '0.8rem' }} />
+      <button type="button" onClick={submit} disabled={!label.trim()}
+        style={{ padding: '6px 10px', borderRadius: '8px', border: 'none', background: '#6728e4', color: 'white', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', opacity: label.trim() ? 1 : 0.5 }}>
+        Tambah kolom
+      </button>
     </div>
   );
 }

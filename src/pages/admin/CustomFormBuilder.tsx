@@ -3,7 +3,7 @@ import BuzzerSocialField from '../../components/BuzzerSocialField';
 import { Plus, Trash2, Copy, ArrowUp, ArrowDown, X, Circle, Square, GripHorizontal, Lock, Undo2, Pencil } from 'lucide-react';
 import api from '../../lib/api';
 import { NICHES } from '../../lib/niches';
-import { PLATFORM_LABELS, applyOrder, defaultApplyKeys } from '../../lib/applyForm';
+import { PLATFORM_LABELS, applyOrder, defaultApplyKeys, talentConfirmLast } from '../../lib/applyForm';
 import ApplySocialField from '../../components/ApplySocialField';
 import CopyFormPicker from './CopyFormPicker';
 
@@ -12,7 +12,7 @@ export type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'check
 export interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
 /** Field default form Apply: Nama/WA/Email selalu ada; PIC & Handle by bisa dihapus admin.
  * order = urutan semua field (default + custom id) hasil drag, lihat lib/applyForm.ts */
-export interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; order?: string[]; descriptions?: Record<string, string> }
+export interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; age?: boolean; gender?: boolean; order?: string[]; descriptions?: Record<string, string> }
 const DEFAULT_APPLY_FIELDS: ApplyFields = { pic: true, handleBy: true, handleByRequired: false };
 
 const TYPE_LABELS: Record<CustomFieldType, string> = {
@@ -196,8 +196,8 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
   };
 
   // Urutan semua kartu (default + custom); PIC/Handle by yang dihapus tidak ikut, balik ke posisi default kalau dikembalikan
-  const keys = applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id) }))
-    .filter((k) => (k !== 'pic' || applyFields.pic) && (k !== 'handleBy' || applyFields.handleBy) && (k !== 'niches' || applyFields.niches !== false));
+  const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: applyFields.age, gender: applyFields.gender }))
+    .filter((k) => (k !== 'pic' || applyFields.pic) && (k !== 'handleBy' || applyFields.handleBy) && (k !== 'niches' || applyFields.niches !== false)), fields);
   // Pertanyaan baru tepat di bawah kartu `after` (field default maupun custom); tanpa `after` = paling bawah
   const addField = (after = activeId ?? keys[keys.length - 1]) => {
     const id = crypto.randomUUID();
@@ -395,6 +395,17 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
           case 'domicile': return fixedCard(key, 'Provinsi & Kota / Kabupaten Domisili', (
             <div style={{ display: 'flex', gap: '16px' }}>{answerLine('40%', 'Pilih provinsi ▾')}{answerLine('40%', 'Pilih kota / kabupaten ▾')}</div>
           ));
+          case 'age': case 'gender': return (
+        <div key={key} {...cardProps(key)}>
+          {grip(key)}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '10px' }}>
+            {fieldTitle(key === 'age' ? 'Usia' : 'Gender', true)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{editBtn(key, 'keterangan')}{addBtn(key)}<button onClick={() => setApply({ [key]: false })} title={`Hapus field ${key === 'age' ? 'Usia' : 'Gender'} dari form`} style={iconBtn}><Trash2 size={18} /></button></div>
+          </div>
+          {descBlock(key)}
+          {answerLine('40%', key === 'age' ? 'Angka, mis. 24' : 'Male / Female')}
+        </div>
+          );
           case 'pic': return (
         <div key="pic" {...cardProps('pic')}>
           {grip('pic')}
@@ -573,8 +584,13 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
         );
       })}
 
-      {(!applyFields.pic || !applyFields.handleBy || applyFields.niches === false) && (
+      {(!applyFields.pic || !applyFields.handleBy || applyFields.niches === false || !applyFields.age || !applyFields.gender) && (
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+          {([['age', 'Usia'], ['gender', 'Gender (Male/Female)']] as const).filter(([k]) => !applyFields[k]).map(([k, label]) => (
+            <button key={k} onClick={() => setApply({ [k]: true })} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: font, cursor: 'pointer' }}>
+              <Plus size={14} /> Tambah field {label}
+            </button>
+          ))}
           {applyFields.niches === false && (
             <button onClick={() => setApply({ niches: true })} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: font, cursor: 'pointer' }}>
               <Undo2 size={14} /> Kembalikan field Niche

@@ -5,9 +5,11 @@ export const PLATFORM_LABELS: Record<string, string> = { instagram: 'Instagram',
 export const PLATFORM_PREFIX: Record<string, string> = { instagram: 'instagram.com/', tiktok: 'tiktok.com/@', threads: 'threads.com/@', x: 'x.com/' };
 
 /** Key tiap field di form Apply, urutan default. Custom field pakai id-nya sendiri. */
-export const defaultApplyKeys = (o: { askDomicile: boolean; platforms: string[]; customIds: string[] }) => [
+export const defaultApplyKeys = (o: { askDomicile: boolean; platforms: string[]; customIds: string[]; age?: boolean; gender?: boolean }) => [
   'name', 'phone', 'email', 'niches',
   ...(o.askDomicile ? ['domicile'] : []),
+  ...(o.age ? ['age'] : []),
+  ...(o.gender ? ['gender'] : []),
   ...o.platforms.map((p) => `social:${p}`),
   'pic', 'handleBy',
   ...o.customIds,
@@ -25,6 +27,13 @@ export function applyOrder(order: string[] | undefined, keys: string[]): string[
   });
   return out;
 }
+
+/** Pertanyaan "Konfirmasi talent" selalu paling bawah (tepat di atas tombol Daftar), apa pun urutan drag admin */
+export const isTalentConfirm = (f: { id: string; label?: string }) => f.id === 'talent-confirm' || /konfirmasi talent/i.test(f.label || '');
+export const talentConfirmLast = (keys: string[], fields: { id: string; label?: string }[]) => {
+  const last = new Set(fields.filter(isTalentConfirm).map((f) => f.id));
+  return [...keys.filter((k) => !last.has(k)), ...keys.filter((k) => last.has(k))];
+};
 
 /** Link apply pendek /apply/<kode>, kode = 6 hex terakhir applySlug (server terima slug lengkap maupun kode). */
 export const shortApplyCode = (applySlug: string) => applySlug.split('-').pop() || applySlug;

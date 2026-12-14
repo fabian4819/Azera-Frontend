@@ -46,6 +46,7 @@ export default function CopyFormPicker({ excludeId, onApply }: { excludeId?: str
     askDomicile: Boolean(src.criteria?.provinces?.length || src.criteria?.cities?.length),
     platforms: src.criteria?.platforms || [],
     customIds: (src.customFields || []).map((f) => f.id),
+    age: srcApply.age, gender: srcApply.gender,
   })).filter((k) => (k !== 'pic' || srcApply.pic) && (k !== 'handleBy' || srcApply.handleBy)) : [];
 
   const apply = () => {
