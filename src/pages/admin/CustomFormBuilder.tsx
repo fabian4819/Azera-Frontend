@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BuzzerSocialField from '../../components/BuzzerSocialField';
-import { Plus, Trash2, Copy, ArrowUp, ArrowDown, X, Circle, Square, GripHorizontal, Lock, Undo2, Pencil } from 'lucide-react';
+import { Plus, Trash2, Copy, ArrowUp, ArrowDown, X, Circle, Square, GripHorizontal, Lock, Undo2, Pencil, ImagePlus } from 'lucide-react';
 import api from '../../lib/api';
 import { NICHES } from '../../lib/niches';
 import { PLATFORM_LABELS, applyOrder, defaultApplyKeys, talentConfirmLast } from '../../lib/applyForm';
@@ -9,7 +9,7 @@ import CopyFormPicker from './CopyFormPicker';
 
 export type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'file';
 /** description = keterangan opsional dari admin, tampil di bawah judul pertanyaan di form apply */
-export interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
+export interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[]; imageUrl?: string }
 /** Field default form Apply: Nama/WA/Email selalu ada; PIC & Handle by bisa dihapus admin.
  * order = urutan semua field (default + custom id) hasil drag, lihat lib/applyForm.ts */
 export interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; age?: boolean; gender?: boolean; order?: string[]; descriptions?: Record<string, string> }
@@ -27,6 +27,45 @@ const font = "var(--font-display)";
 const iconBtn: React.CSSProperties = {
   padding: '8px', background: 'none', border: 'none', borderRadius: '50%', color: '#5f6368', cursor: 'pointer', display: 'flex',
 };
+
+/** Gambar contoh di pertanyaan (mis. contoh screenshot yang benar), tampil di form Apply di bawah keterangan */
+function ExampleImage({ url, onChange }: { url?: string; onChange: (url: string | undefined) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pick = async (file?: File) => {
+    if (!file) return;
+    setBusy(true); setError('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api.post('/admin/campaigns/form-image', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      onChange(res.data.url);
+    } catch (err) {
+      setError((err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal upload gambar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ flex: '1 1 100%' }}>
+      {url ? (
+        <div style={{ position: 'relative', display: 'inline-block' }}>
+          <img src={url} alt="Contoh" style={{ display: 'block', maxWidth: '260px', maxHeight: '200px', borderRadius: '8px', border: '1px solid #e1e0ff' }} />
+          <button type="button" onClick={() => onChange(undefined)} title="Hapus gambar contoh" aria-label="Hapus gambar contoh"
+            style={{ position: 'absolute', top: '6px', right: '6px', width: '26px', height: '26px', borderRadius: '50%', border: 'none', background: 'rgba(25,28,32,0.7)', color: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <X size={14} />
+          </button>
+        </div>
+      ) : (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '999px', border: '1px dashed #c9b6f7', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: busy ? 'wait' : 'pointer' }}>
+          <ImagePlus size={14} /> {busy ? 'Mengupload...' : 'Tambah gambar contoh'}
+          <input type="file" accept="image/*" disabled={busy} onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} style={{ display: 'none' }} />
+        </label>
+      )}
+      {error && <p role="alert" style={{ color: '#ba1a1a', fontSize: '0.75rem', marginTop: '4px' }}>{error}</p>}
+    </div>
+  );
+}
 
 /** Buang pertanyaan tanpa judul & opsi kosong sebelum disimpan */
 // eslint-disable-next-line react-refresh/only-export-components
@@ -54,6 +93,9 @@ interface Props {
   minFollowers?: Record<string, number | string | undefined>;
   /** Kriteria provinsi/kota terisi → field Provinsi & Kota muncul (wajib) di form apply */
   askDomicile?: boolean;
+  /** Pilihan usia / gender dari kriteria campaign (tahap 1); ada isi = field ditanya sebagai pilihan */
+  ages?: string[];
+  genders?: string[];
   /** Niche yang dipilih di kriteria campaign, jadi opsi Niche di form apply */
   niches?: string[];
   /** Semua akun PIC terdaftar + yang dicentang untuk campaign ini (jadi opsi dropdown PIC di form) */
@@ -86,7 +128,7 @@ const answerLine = (w: string, text: string) => (
 );
 
 /** Builder pertanyaan tambahan form Apply, pengalaman ala Google Forms (AD-47). */
-export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
+export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, ages = [], genders = [], niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
   const [fields, setFields] = useState<CustomField[]>(initial);
   const [applyFields, setApplyFields] = useState<ApplyFields>(initialApplyFields ?? DEFAULT_APPLY_FIELDS);
   const [saved, setSaved] = useState(JSON.stringify([initial, initialApplyFields ?? DEFAULT_APPLY_FIELDS]));
@@ -196,7 +238,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
   };
 
   // Urutan semua kartu (default + custom); PIC/Handle by yang dihapus tidak ikut, balik ke posisi default kalau dikembalikan
-  const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: applyFields.age, gender: applyFields.gender }))
+  const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: ages.length > 0 || applyFields.age, gender: genders.length > 0 || applyFields.gender }))
     .filter((k) => (k !== 'pic' || applyFields.pic) && (k !== 'handleBy' || applyFields.handleBy) && (k !== 'niches' || applyFields.niches !== false)), fields);
   // Pertanyaan baru tepat di bawah kartu `after` (field default maupun custom); tanpa `after` = paling bawah
   const addField = (after = activeId ?? keys[keys.length - 1]) => {
@@ -395,7 +437,16 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
           case 'domicile': return fixedCard(key, 'Provinsi & Kota / Kabupaten Domisili', (
             <div style={{ display: 'flex', gap: '16px' }}>{answerLine('40%', 'Pilih provinsi ▾')}{answerLine('40%', 'Pilih kota / kabupaten ▾')}</div>
           ));
-          case 'age': case 'gender': return (
+          case 'age': case 'gender': {
+            const opts = key === 'age' ? ages : genders.map((g) => (g === 'male' ? 'Male' : 'Female'));
+            // Dari kriteria campaign: pilihan, diatur di info campaign (bukan di sini)
+            if (opts.length) return fixedCard(key, key === 'age' ? 'Usia' : 'Gender', (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {opts.map((o) => <span key={o} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#464652', fontFamily: font }}><span style={{ width: '16px', height: '16px', borderRadius: '50%', border: '2px solid #c7c8cf' }} />{o}</span>)}
+                <span style={{ fontSize: '0.74rem', color: '#9a99a6', fontFamily: font }}>Pilihan diatur di Kriteria Creator (info campaign).</span>
+              </div>
+            ));
+            return (
         <div key={key} {...cardProps(key)}>
           {grip(key)}
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '10px' }}>
@@ -405,7 +456,8 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
           {descBlock(key)}
           {answerLine('40%', key === 'age' ? 'Angka, mis. 24' : 'Male / Female')}
         </div>
-          );
+            );
+          }
           case 'pic': return (
         <div key="pic" {...cardProps('pic')}>
           {grip('pic')}
@@ -513,6 +565,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
                   rows={1}
                   style={{ flex: '1 1 100%', padding: '8px 2px', border: 'none', borderBottom: '1px solid #e1e0ff', fontSize: '0.82rem', fontFamily: font, color: '#464652', outline: 'none', resize: 'none', overflow: 'hidden', lineHeight: 1.5 }}
                 />
+                <ExampleImage url={f.imageUrl} onChange={(imageUrl) => update(f.id, { imageUrl })} />
               </div>
             ) : (
               <div style={{ marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
@@ -522,6 +575,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
                     {f.required && <span style={{ color: '#d93025' }}> *</span>}
                   </p>
                   {f.description && <p style={{ fontFamily: font, fontSize: '0.8rem', color: '#777683', marginTop: '4px', whiteSpace: 'pre-wrap' }}>{f.description}</p>}
+                  {f.imageUrl && <img src={f.imageUrl} alt="Contoh" style={{ display: 'block', maxWidth: '220px', maxHeight: '160px', borderRadius: '8px', marginTop: '8px', border: '1px solid #e1e0ff' }} />}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{editBtn(f.id, 'judul & keterangan')}{addBtn(f.id)}</div>
               </div>
@@ -584,13 +638,8 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
         );
       })}
 
-      {(!applyFields.pic || !applyFields.handleBy || applyFields.niches === false || !applyFields.age || !applyFields.gender) && (
+      {(!applyFields.pic || !applyFields.handleBy || applyFields.niches === false) && (
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-          {([['age', 'Usia'], ['gender', 'Gender (Male/Female)']] as const).filter(([k]) => !applyFields[k]).map(([k, label]) => (
-            <button key={k} onClick={() => setApply({ [k]: true })} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: font, cursor: 'pointer' }}>
-              <Plus size={14} /> Tambah field {label}
-            </button>
-          ))}
           {applyFields.niches === false && (
             <button onClick={() => setApply({ niches: true })} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: font, cursor: 'pointer' }}>
               <Undo2 size={14} /> Kembalikan field Niche

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AgeGenderCriteria from './AgeGenderCriteria';
 import BuzzerSettings from './BuzzerSettings';
 import { buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useNavigate } from 'react-router-dom';
@@ -74,7 +75,7 @@ const Pill = ({ label, selected, onClick }: { label: string; selected: boolean; 
 const DRAFT_KEY = 'admin:campaign-new-draft';
 type Draft = {
   brandName: string; name: string; objective: string; selectedNiches: string[]; minFollowers: Record<string, string>;
-  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; buzzer: BuzzerDraft;
+  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; ages?: string[]; genders?: string[]; buzzer: BuzzerDraft;
   type: 'online' | 'offline'; approvalFlow: ApprovalFlow; eventLocation: string; eventDate: string; eventTimeWindow: string;
   creatorFee: string; feeNote: string; picFee: string; mgFee: string; benefits: string; requirements: string; sow: string;
   infoLink: string; step: 1 | 2; customFields: CustomField[]; applyFields: ApplyFields; picIds: string[];
@@ -105,6 +106,7 @@ export default function CampaignNew() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(draft.selectedPlatforms ?? []);
   const [avgMetrics, setAvgMetrics] = useState(draft.avgMetrics ?? true);
   const [threadsRecentViews, setThreadsRecentViews] = useState(draft.threadsRecentViews ?? false);
+  const [ageGender, setAgeGender] = useState({ ages: draft.ages ?? [], genders: draft.genders ?? [] });
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(draft.buzzer ?? null);
   const [type, setType] = useState<'online' | 'offline'>(draft.type ?? 'online');
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(draft.approvalFlow ?? 'two_step');
@@ -149,7 +151,7 @@ export default function CampaignNew() {
   const cityOptions = provinceIds.flatMap((pid) => (citiesByProvince[pid] || []).map((c) => ({ id: c.id, label: c.name, sub: provinceName(pid) })));
   const cityName = (id: string) => cityOptions.find((c) => c.id === id)?.label || '';
 
-  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, threadsRecentViews, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
+  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, threadsRecentViews, ...ageGender, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
   const snapshotJson = JSON.stringify(snapshot);
   useEffect(() => {
     if (created) return;
@@ -205,6 +207,7 @@ export default function CampaignNew() {
           platforms: selectedPlatforms,
           avgMetrics,
           threadsRecentViews: selectedPlatforms.includes('threads') && threadsRecentViews,
+          ...ageGender,
           buzzerMax: buzzerMaxFrom(buzzer, selectedPlatforms),
         },
         type,
@@ -425,7 +428,8 @@ export default function CampaignNew() {
               <ChecklistDropdown placeholder={provinceIds.length ? 'Semua kota di provinsi terpilih' : 'Pilih provinsi dulu'} options={cityOptions} selected={cityIds} onChange={setCityIds} disabled={!provinceIds.length} />
             </div>
           </div>
-          <p style={{ fontSize: '0.75rem', color: '#777683', marginTop: '6px', fontFamily: "var(--font-display)" }}>Provinsi & kota kosong = field domisili tidak ditanyakan di form apply.</p>
+          <p style={{ fontSize: '0.75rem', color: '#777683', marginTop: '6px', marginBottom: '16px', fontFamily: "var(--font-display)" }}>Provinsi & kota kosong = field domisili tidak ditanyakan di form apply.</p>
+          <AgeGenderCriteria ages={ageGender.ages} genders={ageGender.genders} onChange={setAgeGender} />
         </div>
 
         {error && <p style={{ color: '#ba1a1a', fontSize: '0.85rem', marginBottom: '16px', fontFamily: "var(--font-display)" }}>{error}</p>}
@@ -458,6 +462,8 @@ export default function CampaignNew() {
             buzzerMax={buzzerMaxFrom(buzzer, selectedPlatforms)}
             minFollowers={minFollowers}
             askDomicile={provinceIds.length + cityIds.length > 0}
+            ages={ageGender.ages}
+            genders={ageGender.genders}
             niches={selectedNiches}
             threadsRecentViews={selectedPlatforms.includes('threads') && threadsRecentViews}
             onChange={(f, a) => { setCustomFields(f); setApplyFields(a); }}

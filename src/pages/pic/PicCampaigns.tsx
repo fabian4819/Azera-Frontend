@@ -1,7 +1,7 @@
 import { stageLabel } from '../../lib/stages';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ExternalLink, Copy, Check, Users, Wallet, Megaphone, Trophy, Landmark, MessageCircle } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ExternalLink, Copy, Check, Users, Wallet, Megaphone, Trophy, Landmark, MessageCircle, X } from 'lucide-react';
 import picApi from '../../lib/picApi';
 
 const f = "var(--font-display)";
@@ -17,6 +17,12 @@ interface PicCampaign {
   applyOpen: boolean; applyUrl?: string;
   registrants: number; creators: number; picFee: number; totalFee: number; paid: boolean;
 }
+const PIC_RULES = [
+  'Wajib ada management lain under PIC-nya di masing-masing job. Kalau under-nya hanya manajemennya sendiri, fee PIC tidak bisa diklaim (tetap mendapatkan fee MG).',
+  'Wajib fast respon & fast responsibility.',
+  'Bertanggung jawab atas timeline campaign, payment, dan hal-hal lain yang dilakukan oleh talent under PIC.',
+];
+
 interface Leaderboard { top: { rank: number; name: string; count: number; me: boolean }[]; me: { rank: number; count: number } | null }
 
 export default function PicCampaigns() {
@@ -24,6 +30,11 @@ export default function PicCampaigns() {
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [hasBank, setHasBank] = useState(true);
   const [groupLink, setGroupLink] = useState('');
+  const [kind, setKind] = useState<'pic' | 'management'>('pic');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const welcome = Boolean((location.state as { welcome?: boolean } | null)?.welcome);
+  const closeWelcome = () => navigate(location.pathname, { replace: true, state: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -31,7 +42,7 @@ export default function PicCampaigns() {
   useEffect(() => {
     picApi.get('/pic/campaigns').then((r) => setCampaigns(r.data)).catch(() => setError('Gagal memuat campaign.')).finally(() => setLoading(false));
     picApi.get('/pic/leaderboard').then((r) => setBoard(r.data)).catch(() => setBoard(null));
-    picApi.get('/pic/me').then((r) => { setHasBank(Boolean(r.data.paymentInfo?.accountNumber)); setGroupLink(r.data.picGroupLink || ''); }).catch(() => undefined);
+    picApi.get('/pic/me').then((r) => { setHasBank(Boolean(r.data.paymentInfo?.accountNumber)); setGroupLink(r.data.picGroupLink || ''); setKind(r.data.kind === 'management' ? 'management' : 'pic'); }).catch(() => undefined);
   }, []);
 
   const copy = async (c: PicCampaign) => {
@@ -58,10 +69,34 @@ export default function PicCampaigns() {
   return (
     <div style={{ display: 'grid', gap: '16px' }}>
       {error && <p role="alert" style={{ color: '#ba1a1a', fontFamily: f, fontSize: '0.84rem' }}>{error}</p>}
+      {welcome && (
+        <div role="dialog" aria-modal="true" aria-label="Selamat datang" style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(25,28,32,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px' }}>
+          <div style={{ ...cardStyle, maxWidth: '460px', width: '100%', padding: '24px', fontFamily: f, position: 'relative' }}>
+            <button type="button" onClick={closeWelcome} aria-label="Tutup" style={{ position: 'absolute', top: '14px', right: '14px', background: 'none', border: 'none', cursor: 'pointer', color: '#777683' }}><X size={18} /></button>
+            <p style={{ fontWeight: 800, fontSize: '1.1rem', color: '#191c20', marginBottom: '12px' }}>Pendaftaran berhasil 🎉</p>
+            {kind === 'pic' && (
+              <>
+                <p style={{ fontWeight: 700, fontSize: '0.88rem', color: '#191c20', marginBottom: '6px' }}>Syarat as a PIC:</p>
+                <ol style={{ paddingLeft: '20px', margin: '0 0 16px', fontSize: '0.84rem', color: '#464652', lineHeight: 1.6 }}>
+                  {PIC_RULES.map((r) => <li key={r}>{r}</li>)}
+                </ol>
+              </>
+            )}
+            <p style={{ fontSize: '0.84rem', color: '#464652', marginBottom: '14px', lineHeight: 1.6 }}>
+              Gabung grup WhatsApp {kind === 'pic' ? 'PIC' : 'Management Partner Under AZERA'} untuk info job & pembayaran. Permintaan gabung akan disetujui admin.
+            </p>
+            {groupLink && (
+              <a href={groupLink} target="_blank" rel="noopener noreferrer" className="btn-primary" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', padding: '12px', textDecoration: 'none' }}>
+                <MessageCircle size={16} /> Gabung Grup {kind === 'pic' ? 'PIC' : 'Management Partner Under AZERA'}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
       {groupLink && (
         <a href={groupLink} target="_blank" rel="noopener noreferrer" style={{ ...cardStyle, display: 'flex', alignItems: 'center', gap: '10px', background: '#e9fbe9', borderColor: '#9be29b', textDecoration: 'none', color: '#146c2e', fontFamily: f, fontSize: '0.86rem' }}>
           <MessageCircle size={18} style={{ flexShrink: 0 }} />
-          <span style={{ flex: 1 }}><b>Gabung Grup WhatsApp PIC Azera</b> · info job & pembayaran. Klik untuk minta bergabung, admin akan menyetujui.</span>
+          <span style={{ flex: 1 }}><b>Gabung Grup WhatsApp {kind === 'pic' ? 'PIC Azera' : 'Management Partner Under AZERA'}</b> · info job & pembayaran. Klik untuk minta bergabung, admin akan menyetujui.</span>
           <ExternalLink size={15} />
         </a>
       )}

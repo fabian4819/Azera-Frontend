@@ -133,7 +133,8 @@ export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: 
         if (picKtp) fd.append('ktp', picKtp);
         const res = await picApi.post('/pic/register', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
         loginPic(res.data.token, res.data.pic);
-        navigate('/pic/campaigns');
+        // Baru daftar: portal menampilkan syarat PIC + link grup WA (lihat PicCampaigns)
+        navigate('/pic/campaigns', { state: { welcome: true } });
       }
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };

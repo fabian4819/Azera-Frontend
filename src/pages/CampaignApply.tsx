@@ -11,7 +11,7 @@ import ApplySocialField from '../components/ApplySocialField';
 import BuzzerSocialField, { type SocialDraft } from '../components/BuzzerSocialField';
 
 type CustomFieldType = 'text' | 'textarea' | 'number' | 'select' | 'checkbox' | 'file';
-interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[] }
+interface CustomField { id: string; label: string; description?: string; type: CustomFieldType; required: boolean; options?: string[]; imageUrl?: string }
 interface PicOption { _id: string; name: string }
 interface ApplyFields { pic: boolean; handleBy: boolean; handleByRequired: boolean; niches?: boolean; nichesRequired?: boolean; threadsRecentViewsRequired?: boolean; age?: boolean; gender?: boolean; order?: string[]; descriptions?: Record<string, string> }
 
@@ -22,7 +22,7 @@ interface CampaignInfo {
   customFields?: CustomField[];
   applyFields?: ApplyFields;
   picOptions?: PicOption[];
-  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined>; threadsRecentViews?: boolean };
+  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined>; threadsRecentViews?: boolean; ages?: string[]; genders?: string[] };
 }
 
 const inputStyle: React.CSSProperties = {
@@ -207,8 +207,12 @@ export default function CampaignApply() {
 
   // Urutan field dari builder admin (drag), field default + custom dalam satu daftar
   const customById = new Map((campaign?.customFields || []).map((f) => [f.id, f]));
+  // Usia & gender: pilihan dari kriteria campaign; campaign lama (toggle builder) usia berupa angka
+  const ageOptions = campaign?.criteria?.ages || [];
+  const genderOptions = campaign?.criteria?.genders?.length ? campaign.criteria.genders : fields.gender ? ['male', 'female'] : [];
+  const askAge = ageOptions.length > 0 || fields.age === true;
   const orderedKeys = talentConfirmLast(
-    applyOrder(fields.order, defaultApplyKeys({ askDomicile, platforms, customIds: [...customById.keys()], age: fields.age, gender: fields.gender })).filter((k) => k !== 'niches' || fields.niches !== false),
+    applyOrder(fields.order, defaultApplyKeys({ askDomicile, platforms, customIds: [...customById.keys()], age: askAge, gender: genderOptions.length > 0 })).filter((k) => k !== 'niches' || fields.niches !== false),
     campaign?.customFields || [],
   );
   const nichesRequired = fields.niches !== false && fields.nichesRequired !== false;
@@ -262,11 +266,11 @@ export default function CampaignApply() {
       setSubmitError('Provinsi dan kota wajib diisi.');
       return;
     }
-    if (fields.age && !(Number.isInteger(Number(age)) && Number(age) >= 10 && Number(age) <= 100)) {
-      setSubmitError('Usia wajib diisi (angka 10-100).');
+    if (askAge && (ageOptions.length ? !age : !(Number.isInteger(Number(age)) && Number(age) >= 10 && Number(age) <= 100))) {
+      setSubmitError(ageOptions.length ? 'Usia wajib dipilih.' : 'Usia wajib diisi (angka 10-100).');
       return;
     }
-    if (fields.gender && !gender) {
+    if (genderOptions.length && !gender) {
       setSubmitError('Gender wajib dipilih.');
       return;
     }
@@ -315,8 +319,8 @@ export default function CampaignApply() {
         picUserId: showPic ? picUserId : undefined,
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
-        ...(fields.age ? { age: Number(age) } : {}),
-        ...(fields.gender ? { gender } : {}),
+        ...(askAge ? { age: ageOptions.length ? age : Number(age) } : {}),
+        ...(genderOptions.length ? { gender } : {}),
         ...(askRecentViews && !isBuzzer ? { threadsRecentViews: recentViews } : {}),
       });
       try { localStorage.removeItem(draftKey); } catch { /* abaikan */ }
@@ -487,7 +491,13 @@ export default function CampaignApply() {
           <div style={{ marginBottom: '18px' }}>
             <label style={labelStyle}>Usia *</label>
             {fieldDesc('age')}
-            <input type="number" inputMode="numeric" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Contoh: 24" style={inputStyle} />
+            {ageOptions.length ? (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {ageOptions.map((o) => <Pill key={o} label={o} selected={age === o} onClick={() => setAge(o)} />)}
+              </div>
+            ) : (
+              <input type="number" inputMode="numeric" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Contoh: 24" style={inputStyle} />
+            )}
           </div>
                 );
                 case 'gender': return (
@@ -495,8 +505,7 @@ export default function CampaignApply() {
             <label style={labelStyle}>Gender *</label>
             {fieldDesc('gender')}
             <div style={{ display: 'flex', gap: '8px' }}>
-              <Pill label="Male" selected={gender === 'male'} onClick={() => setGender('male')} />
-              <Pill label="Female" selected={gender === 'female'} onClick={() => setGender('female')} />
+              {genderOptions.map((g) => <Pill key={g} label={g === 'male' ? 'Male' : 'Female'} selected={gender === g} onClick={() => setGender(g)} />)}
             </div>
           </div>
                 );
@@ -539,6 +548,11 @@ export default function CampaignApply() {
             <div key={f.id} style={{ marginBottom: '18px' }}>
               <label style={{ ...labelStyle, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{f.label}{f.required && ' *'}</label>
               {f.description && <p style={{ fontSize: '0.78rem', color: '#777683', margin: '-2px 0 8px', lineHeight: 1.5, whiteSpace: 'pre-wrap', fontFamily: "var(--font-display)" }}><Linkified text={f.description} /></p>}
+              {f.imageUrl && (
+                <a href={f.imageUrl} target="_blank" rel="noopener noreferrer" title="Lihat gambar contoh">
+                  <img src={f.imageUrl} alt={`Contoh ${f.label}`} style={{ display: 'block', maxWidth: '100%', maxHeight: '260px', borderRadius: '10px', border: '1px solid #e1e0ff', margin: '0 0 10px' }} />
+                </a>
+              )}
               {f.type === 'file' && (
                 <div>
                   <input type="file" accept="image/*,video/*,application/pdf,.doc,.docx" disabled={uploading === f.id} onChange={(e) => void uploadCustomFile(f.id, e.target.files?.[0])} style={{ ...inputStyle, padding: '10px 14px' }} />

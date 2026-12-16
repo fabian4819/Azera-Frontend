@@ -1,4 +1,5 @@
 import { stageLabel } from '../../lib/stages';
+import AgeGenderCriteria from './AgeGenderCriteria';
 import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
@@ -26,7 +27,7 @@ import CustomFormBuilder, { type CustomField, type ApplyFields } from './CustomF
 interface Campaign {
   _id: string; name: string; objective: string; briefContent?: string; deliverables: string[];
   briefCampaign?: { blocks: { kind: 'text' | 'file' | 'image' | 'video' | 'link'; content: string }[]; filledBy: 'admin' | 'client'; updatedAt: string };
-  budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; threadsRecentViews?: boolean; buzzerMax?: Record<string, number | undefined> };
+  budget?: number; criteria: { niches: string[]; minFollowers?: number; minFollowersByPlatform?: Record<string, number | undefined>; provinces: string[]; cities?: string[]; platforms: string[]; avgMetrics?: boolean; threadsRecentViews?: boolean; buzzerMax?: Record<string, number | undefined>; ages?: string[]; genders?: string[] };
   status: string; workflowStage: string; applyOpen: boolean; applySlug: string; waGroupLink?: string;
   waGroupJid?: string; doneInsightAt?: string; paymentDueAt?: string;
   customFields: CustomField[]; applyFields?: ApplyFields; accessCode: string; clientAccessCode?: string; clientSpreadsheetId?: string; spreadsheetId?: string; driveFolderId?: string; clientColumns?: ClientColumn[];
@@ -370,6 +371,8 @@ export default function CampaignDetail() {
           buzzerMax={campaign.criteria.buzzerMax}
           minFollowers={campaign.criteria.minFollowersByPlatform}
           askDomicile={campaign.criteria.provinces.length + (campaign.criteria.cities?.length ?? 0) > 0}
+          ages={campaign.criteria.ages}
+          genders={campaign.criteria.genders}
           niches={campaign.criteria.niches}
           threadsRecentViews={campaign.criteria.threadsRecentViews}
           pics={allPics}
@@ -654,6 +657,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   const [threadsRecentViews, setThreadsRecentViews] = useState(c.criteria.threadsRecentViews === true);
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(buzzerDraftFrom(c.criteria.buzzerMax));
   const [niches, setNiches] = useState<string[]>(c.criteria.niches || []);
+  const [ageGender, setAgeGender] = useState({ ages: c.criteria.ages ?? [], genders: c.criteria.genders ?? [] });
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(c.approvalFlow ?? 'two_step');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -675,6 +679,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
         approvalFlow,
         criteria: {
           ...c.criteria, platforms, niches, avgMetrics, threadsRecentViews: platforms.includes('threads') && threadsRecentViews, buzzerMax: buzzerMaxFrom(buzzer, platforms),
+          ...ageGender,
           minFollowersByPlatform: Object.fromEntries(platforms.map((p) => [p, numOrUndef(minFollowers[p] || '')])),
         },
       };
@@ -777,6 +782,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
           })}
         </div>
       ))}
+      <AgeGenderCriteria ages={ageGender.ages} genders={ageGender.genders} onChange={setAgeGender} />
       <p style={{ fontSize: '0.74rem', color: '#777683', marginBottom: '14px', fontFamily: font }}>Domisili creator & budget tidak diubah di sini.</p>
       {error && <p role="alert" style={{ color: '#ba1a1a', fontSize: '0.82rem', marginBottom: '10px' }}>{error}</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

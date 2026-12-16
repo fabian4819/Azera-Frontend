@@ -68,19 +68,21 @@ export default function PicUsers({ kind = 'pic' }: { kind?: 'pic' | 'management'
   );
 }
 
-/** Link grup WA PIC: tampil di portal PIC (PIC baru langsung bisa minta gabung, admin approve di WhatsApp) */
+/** Link grup WA PIC & management: tampil di portal setelah daftar (minta gabung, admin approve di WhatsApp) */
 function PicGroupLinkSetting() {
-  const [link, setLink] = useState('');
-  const [saved, setSaved] = useState('');
+  const [links, setLinks] = useState({ picGroupLink: '', managementGroupLink: '' });
+  const [saved, setSaved] = useState({ picGroupLink: '', managementGroupLink: '' });
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
-    api.get('/admin/pic/settings').then((r) => { setLink(r.data.picGroupLink); setSaved(r.data.picGroupLink); }).catch(() => undefined);
+    api.get('/admin/pic/settings').then((r) => { setLinks(r.data); setSaved(r.data); }).catch(() => undefined);
   }, []);
+  const same = links.picGroupLink === saved.picGroupLink && links.managementGroupLink === saved.managementGroupLink;
   const save = async () => {
     setStatus(null);
     try {
-      const r = await api.put('/admin/pic/settings', { picGroupLink: link });
-      setSaved(r.data.picGroupLink);
+      const r = await api.put('/admin/pic/settings', links);
+      setLinks(r.data);
+      setSaved(r.data);
       setStatus({ ok: true, text: 'Tersimpan.' });
     } catch (err) {
       setStatus({ ok: false, text: (err as { response?: { data?: { message?: string } } })?.response?.data?.message || 'Gagal menyimpan.' });
@@ -88,12 +90,16 @@ function PicGroupLinkSetting() {
   };
   return (
     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginBottom: '14px', padding: '12px 14px', borderRadius: '12px', border: '1px solid #e1e0ff', background: 'white' }}>
-      <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.82rem', fontWeight: 700, color: '#191c20' }}>Link grup WA PIC</span>
-      <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://chat.whatsapp.com/..." aria-label="Link grup WA PIC"
-        style={{ flex: '1 1 260px', padding: '8px 12px', borderRadius: '10px', border: '1.5px solid #e1e0ff', fontSize: '0.84rem', fontFamily: 'var(--font-display)' }} />
-      <button type="button" onClick={() => void save()} disabled={link === saved} className="btn-primary" style={{ padding: '8px 16px', fontSize: '0.8rem', opacity: link === saved ? 0.5 : 1 }}>Simpan</button>
+      {([['picGroupLink', 'Link grup WA PIC'], ['managementGroupLink', 'Link grup WA Management under Azera']] as const).map(([key, label]) => (
+        <label key={key} style={{ flexBasis: '100%', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontFamily: 'var(--font-display)', fontSize: '0.82rem', fontWeight: 700, color: '#191c20', minWidth: '230px' }}>{label}</span>
+          <input value={links[key]} onChange={(e) => setLinks((l) => ({ ...l, [key]: e.target.value }))} placeholder="https://chat.whatsapp.com/..."
+            style={{ flex: '1 1 260px', padding: '8px 12px', borderRadius: '10px', border: '1.5px solid #e1e0ff', fontSize: '0.84rem', fontFamily: 'var(--font-display)' }} />
+        </label>
+      ))}
+      <button type="button" onClick={() => void save()} disabled={same} className="btn-primary" style={{ padding: '8px 16px', fontSize: '0.8rem', opacity: same ? 0.5 : 1 }}>Simpan</button>
       <span style={{ flexBasis: '100%', fontSize: '0.72rem', color: status ? (status.ok ? '#065F46' : '#ba1a1a') : '#777683', fontFamily: 'var(--font-display)' }}>
-        {status?.text ?? 'Tampil di portal PIC. Atur grupnya "Setujui anggota baru" di WhatsApp supaya tiap permintaan gabung di-review admin.'}
+        {status?.text ?? 'Tampil di portal setelah daftar: akun PIC dapat grup PIC, akun management dapat grup management. Atur grupnya "Setujui anggota baru" di WhatsApp supaya tiap permintaan gabung di-review admin.'}
       </span>
     </div>
   );
