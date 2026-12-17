@@ -94,7 +94,7 @@ interface Props {
   /** Kriteria provinsi/kota terisi → field Provinsi & Kota muncul (wajib) di form apply */
   askDomicile?: boolean;
   /** Pilihan usia / gender dari kriteria campaign (tahap 1); ada isi = field ditanya sebagai pilihan */
-  ages?: string[];
+  askAge?: boolean;
   genders?: string[];
   /** Niche yang dipilih di kriteria campaign, jadi opsi Niche di form apply */
   niches?: string[];
@@ -128,7 +128,7 @@ const answerLine = (w: string, text: string) => (
 );
 
 /** Builder pertanyaan tambahan form Apply, pengalaman ala Google Forms (AD-47). */
-export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, ages = [], genders = [], niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
+export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, askAge = false, genders = [], niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
   const [fields, setFields] = useState<CustomField[]>(initial);
   const [applyFields, setApplyFields] = useState<ApplyFields>(initialApplyFields ?? DEFAULT_APPLY_FIELDS);
   const [saved, setSaved] = useState(JSON.stringify([initial, initialApplyFields ?? DEFAULT_APPLY_FIELDS]));
@@ -238,7 +238,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
   };
 
   // Urutan semua kartu (default + custom); PIC/Handle by yang dihapus tidak ikut, balik ke posisi default kalau dikembalikan
-  const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: ages.length > 0 || applyFields.age, gender: genders.length > 0 || applyFields.gender }))
+  const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: askAge || applyFields.age, gender: genders.length > 0 || applyFields.gender }))
     .filter((k) => (k !== 'pic' || applyFields.pic) && (k !== 'handleBy' || applyFields.handleBy) && (k !== 'niches' || applyFields.niches !== false)), fields);
   // Pertanyaan baru tepat di bawah kartu `after` (field default maupun custom); tanpa `after` = paling bawah
   const addField = (after = activeId ?? keys[keys.length - 1]) => {
@@ -438,9 +438,15 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
             <div style={{ display: 'flex', gap: '16px' }}>{answerLine('40%', 'Pilih provinsi ▾')}{answerLine('40%', 'Pilih kota / kabupaten ▾')}</div>
           ));
           case 'age': case 'gender': {
-            const opts = key === 'age' ? ages : genders.map((g) => (g === 'male' ? 'Male' : 'Female'));
-            // Dari kriteria campaign: pilihan, diatur di info campaign (bukan di sini)
-            if (opts.length) return fixedCard(key, key === 'age' ? 'Usia' : 'Gender', (
+            const opts = genders.map((g) => (g === 'male' ? 'Male' : 'Female'));
+            // Dari kriteria campaign, diatur di info campaign (bukan di sini): usia isian angka, gender pilihan
+            if (key === 'age' && askAge) return fixedCard(key, 'Usia', (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {answerLine('40%', 'Angka, mis. 24')}
+                <span style={{ fontSize: '0.74rem', color: '#9a99a6', fontFamily: font }}>Diatur di Kriteria Creator (info campaign).</span>
+              </div>
+            ));
+            if (key === 'gender' && opts.length) return fixedCard(key, 'Gender', (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {opts.map((o) => <span key={o} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#464652', fontFamily: font }}><span style={{ width: '16px', height: '16px', borderRadius: '50%', border: '2px solid #c7c8cf' }} />{o}</span>)}
                 <span style={{ fontSize: '0.74rem', color: '#9a99a6', fontFamily: font }}>Pilihan diatur di Kriteria Creator (info campaign).</span>

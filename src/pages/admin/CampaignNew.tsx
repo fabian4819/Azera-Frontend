@@ -75,7 +75,7 @@ const Pill = ({ label, selected, onClick }: { label: string; selected: boolean; 
 const DRAFT_KEY = 'admin:campaign-new-draft';
 type Draft = {
   brandName: string; name: string; objective: string; selectedNiches: string[]; minFollowers: Record<string, string>;
-  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; ages?: string[]; genders?: string[]; buzzer: BuzzerDraft;
+  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; askAge?: boolean; ages?: string[]; genders?: string[]; buzzer: BuzzerDraft;
   type: 'online' | 'offline'; approvalFlow: ApprovalFlow; eventLocation: string; eventDate: string; eventTimeWindow: string;
   creatorFee: string; feeNote: string; picFee: string; mgFee: string; benefits: string; requirements: string; sow: string;
   infoLink: string; step: 1 | 2; customFields: CustomField[]; applyFields: ApplyFields; picIds: string[];
@@ -106,7 +106,7 @@ export default function CampaignNew() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(draft.selectedPlatforms ?? []);
   const [avgMetrics, setAvgMetrics] = useState(draft.avgMetrics ?? true);
   const [threadsRecentViews, setThreadsRecentViews] = useState(draft.threadsRecentViews ?? false);
-  const [ageGender, setAgeGender] = useState({ ages: draft.ages ?? [], genders: draft.genders ?? [] });
+  const [ageGender, setAgeGender] = useState({ askAge: draft.askAge ?? Boolean(draft.ages?.length), genders: draft.genders ?? [] });
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(draft.buzzer ?? null);
   const [type, setType] = useState<'online' | 'offline'>(draft.type ?? 'online');
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(draft.approvalFlow ?? 'two_step');
@@ -429,7 +429,7 @@ export default function CampaignNew() {
             </div>
           </div>
           <p style={{ fontSize: '0.75rem', color: '#777683', marginTop: '6px', marginBottom: '16px', fontFamily: "var(--font-display)" }}>Provinsi & kota kosong = field domisili tidak ditanyakan di form apply.</p>
-          <AgeGenderCriteria ages={ageGender.ages} genders={ageGender.genders} onChange={setAgeGender} />
+          <AgeGenderCriteria askAge={ageGender.askAge} genders={ageGender.genders} onChange={setAgeGender} />
         </div>
 
         {error && <p style={{ color: '#ba1a1a', fontSize: '0.85rem', marginBottom: '16px', fontFamily: "var(--font-display)" }}>{error}</p>}
@@ -462,7 +462,7 @@ export default function CampaignNew() {
             buzzerMax={buzzerMaxFrom(buzzer, selectedPlatforms)}
             minFollowers={minFollowers}
             askDomicile={provinceIds.length + cityIds.length > 0}
-            ages={ageGender.ages}
+            askAge={ageGender.askAge}
             genders={ageGender.genders}
             niches={selectedNiches}
             threadsRecentViews={selectedPlatforms.includes('threads') && threadsRecentViews}

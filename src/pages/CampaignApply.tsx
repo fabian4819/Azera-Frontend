@@ -22,7 +22,7 @@ interface CampaignInfo {
   customFields?: CustomField[];
   applyFields?: ApplyFields;
   picOptions?: PicOption[];
-  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined>; threadsRecentViews?: boolean; ages?: string[]; genders?: string[] };
+  criteria?: { niches?: string[]; platforms?: string[]; provinces?: string[]; cities?: string[]; minFollowersByPlatform?: Record<string, number | undefined>; buzzerMax?: Record<string, number | undefined>; threadsRecentViews?: boolean; askAge?: boolean; ages?: string[]; genders?: string[] };
 }
 
 const inputStyle: React.CSSProperties = {
@@ -207,10 +207,9 @@ export default function CampaignApply() {
 
   // Urutan field dari builder admin (drag), field default + custom dalam satu daftar
   const customById = new Map((campaign?.customFields || []).map((f) => [f.id, f]));
-  // Usia & gender: pilihan dari kriteria campaign; campaign lama (toggle builder) usia berupa angka
-  const ageOptions = campaign?.criteria?.ages || [];
+  // Usia (isian angka) & gender (pilihan) dari kriteria campaign, atau toggle builder lama
   const genderOptions = campaign?.criteria?.genders?.length ? campaign.criteria.genders : fields.gender ? ['male', 'female'] : [];
-  const askAge = ageOptions.length > 0 || fields.age === true;
+  const askAge = campaign?.criteria?.askAge === true || Boolean(campaign?.criteria?.ages?.length) || fields.age === true;
   const orderedKeys = talentConfirmLast(
     applyOrder(fields.order, defaultApplyKeys({ askDomicile, platforms, customIds: [...customById.keys()], age: askAge, gender: genderOptions.length > 0 })).filter((k) => k !== 'niches' || fields.niches !== false),
     campaign?.customFields || [],
@@ -266,8 +265,8 @@ export default function CampaignApply() {
       setSubmitError('Provinsi dan kota wajib diisi.');
       return;
     }
-    if (askAge && (ageOptions.length ? !age : !(Number.isInteger(Number(age)) && Number(age) >= 10 && Number(age) <= 100))) {
-      setSubmitError(ageOptions.length ? 'Usia wajib dipilih.' : 'Usia wajib diisi (angka 10-100).');
+    if (askAge && !(Number.isInteger(Number(age)) && Number(age) >= 10 && Number(age) <= 100)) {
+      setSubmitError('Usia wajib diisi (angka 10-100).');
       return;
     }
     if (genderOptions.length && !gender) {
@@ -319,7 +318,7 @@ export default function CampaignApply() {
         picUserId: showPic ? picUserId : undefined,
         handleBy: fields.handleBy ? handleBy : undefined,
         customAnswers: customValues,
-        ...(askAge ? { age: ageOptions.length ? age : Number(age) } : {}),
+        ...(askAge ? { age: Number(age) } : {}),
         ...(genderOptions.length ? { gender } : {}),
         ...(askRecentViews && !isBuzzer ? { threadsRecentViews: recentViews } : {}),
       });
@@ -491,13 +490,7 @@ export default function CampaignApply() {
           <div style={{ marginBottom: '18px' }}>
             <label style={labelStyle}>Usia *</label>
             {fieldDesc('age')}
-            {ageOptions.length ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {ageOptions.map((o) => <Pill key={o} label={o} selected={age === o} onClick={() => setAge(o)} />)}
-              </div>
-            ) : (
-              <input type="number" inputMode="numeric" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Contoh: 24" style={inputStyle} />
-            )}
+            <input type="number" inputMode="numeric" min={10} max={100} value={age} onChange={(e) => setAge(e.target.value)} placeholder="Contoh: 24" style={inputStyle} />
           </div>
                 );
                 case 'gender': return (
