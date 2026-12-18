@@ -297,7 +297,8 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
   );
   // Penanda kartu bisa diedit (klik kartu mana pun juga bisa), tampil saat kartu tidak aktif
   const editBtn = (key: string, what: string) => activeId === key ? null : (
-    <button type="button" onClick={(e) => { e.stopPropagation(); setActiveId(key); }} title={`Edit ${what}`}
+    // Usia/Gender bawaan lama: Edit = langsung jadi pertanyaan biasa (judul, tipe, pilihan bisa diubah)
+    <button type="button" onClick={(e) => { e.stopPropagation(); if (key === 'age' || key === 'gender') convertFixed(key); else setActiveId(key); }} title={`Edit ${what}`}
       style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '5px 10px', borderRadius: '999px', border: '1px solid #e1e0ff', background: 'white', color: '#6728e4', fontSize: '0.74rem', fontWeight: 700, fontFamily: font, cursor: 'pointer', whiteSpace: 'nowrap' }}>
       <Pencil size={13} /> Edit
     </button>
@@ -450,13 +451,7 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
             <div style={{ display: 'flex', gap: '16px' }}>{answerLine('40%', 'Pilih provinsi ▾')}{answerLine('40%', 'Pilih kota / kabupaten ▾')}</div>
           ));
           case 'age': case 'gender': return fixedCard(key, key === 'age' ? 'Usia' : 'Gender', (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              {answerLine('40%', key === 'age' ? 'Angka, mis. 24' : (genders.length ? genders : ['male', 'female']).map((g) => (g === 'male' ? 'Male' : 'Female')).join(' / '))}
-              <button type="button" onClick={(e) => { e.stopPropagation(); convertFixed(key); }}
-                style={{ padding: '6px 12px', borderRadius: '999px', border: '1.5px solid #6728e4', background: 'white', color: '#6728e4', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', fontFamily: font }}>
-                Ubah jadi pertanyaan bisa diedit
-              </button>
-            </div>
+            answerLine('40%', key === 'age' ? 'Angka, mis. 24' : (genders.length ? genders : ['male', 'female']).map((g) => (g === 'male' ? 'Male' : 'Female')).join(' / '))
           ));
           case 'pic': return (
         <div key="pic" {...cardProps('pic')}>
