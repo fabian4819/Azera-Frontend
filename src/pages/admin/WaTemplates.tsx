@@ -34,6 +34,7 @@ const TRIGGER_LABELS: Record<string, string> = {
   daily_progress_report: 'Daily Progress Report',
   broadcast_campaign: 'Broadcast Campaign',
   pic_bank_info_request: 'Minta Info Bank/E-Wallet (PIC)',
+  pic_password_reset: 'Reset Password (PIC/Management)',
   creator_bank_info_request: 'Minta Info Bank/E-Wallet (Creator)',
 };
 
@@ -44,6 +45,7 @@ const TRIGGER_HINTS: Record<string, string> = {
   creator_profile_approved: 'Dikirim saat creator disetujui di menu Creator (juga lewat Ubah keputusan), plus email. Placeholder: {{nama}}, {{community_link}} (link Komunitas WhatsApp AzeraKOL).',
   creator_profile_rejected: 'Dikirim saat creator ditolak di menu Creator (juga lewat Ubah keputusan), plus email. Placeholder: {{nama}}.',
   pic_bank_info_request: 'Dikirim dari Recap Payment → Rekap per PIC (per PIC atau semua). Placeholder: {{nama}} (nama PIC), {{campaign}}, {{jumlah_creator}}, {{fee}} (total fee PIC). Baris isian di bawah biarkan kosong supaya PIC tinggal isi lalu kirim balik.',
+  pic_password_reset: 'Dikirim saat PIC/management klik Lupa password di halaman login. Placeholder: {{nama}}, {{link}} (link reset, berlaku 1 jam). Wajib ada {{link}}.',
   creator_bank_info_request: 'Dikirim dari Recap Payment → tab Creator (per creator atau semua). Placeholder: {{nama}} (nama creator), {{campaign}}, {{fee}} (fee creator). Baris isian di bawah biarkan kosong supaya creator tinggal isi lalu kirim balik.',
 };
 

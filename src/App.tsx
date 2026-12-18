@@ -27,6 +27,7 @@ import CampaignApply from './pages/CampaignApply';
 import InvoicePayment from './pages/InvoicePayment';
 import CampaignDashboard from './pages/CampaignDashboard';
 import PortalLogin from './pages/PortalLogin';
+import ResetPassword from './pages/ResetPassword';
 import { hasOwnerAccess } from './hooks/useAuth';
 
 // Admin pages are not SEO targets, so keep them out of the initial public bundle.
@@ -204,6 +205,7 @@ export default function App() {
 
           {/* Unified sign in/up for Creator & PIC campaign portals, no layout */}
           <Route path="/login" element={<PortalLogin />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/login/:role" element={<PortalLogin />} />
           <Route path="/daftar/:role" element={<PortalLogin initialMode="signup" />} />
           <Route path="/talent/login" element={<Navigate to="/login" replace />} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import talentApi from '../lib/talentApi';
 import picApi from '../lib/picApi';
@@ -363,6 +363,9 @@ export default function PortalLogin({ initialMode = 'signin' }: { initialMode?: 
                         {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
                     </div>
+                    {mode === 'signin' && (
+                      <Link to="/reset-password" style={{ display: 'inline-block', marginTop: '8px', fontSize: '0.8rem', color: 'var(--secondary)', fontWeight: 600, fontFamily: f }}>Lupa password?</Link>
+                    )}
                   </div>
                   {mode === 'signup' && (
                     <div style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: '10px', margin: '4px 0 14px' }}>
