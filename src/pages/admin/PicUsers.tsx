@@ -18,6 +18,16 @@ const KTP_COL = HEADERS.indexOf('KTP');
 export default function PicUsers({ kind = 'pic' }: { kind?: 'pic' | 'management' }) {
   const [picUsers, setPicUsers] = useState<PicUserItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resetInfo, setResetInfo] = useState('');
+  // Lupa password: password sementara tampil sekali di sini, admin kirim sendiri ke PIC
+  const resetPassword = async (p: PicUserItem) => {
+    try {
+      const res = await api.post(`/admin/pic/${p._id}/reset-password`);
+      setResetInfo(`Password baru ${p.ownerName || p.name} (${p.email}): ${res.data.password}`);
+    } catch {
+      setResetInfo('Gagal reset password. Coba lagi.');
+    }
+  };
 
   const fetchPicUsers = async () => {
     setLoading(true);
@@ -48,6 +58,13 @@ export default function PicUsers({ kind = 'pic' }: { kind?: 'pic' | 'management'
     <div>
       {kind === 'pic' && <PicGroupLinkSetting />}
       <SignupLinks />
+      {resetInfo && (
+        <div style={{ margin: '0 0 12px', padding: '10px 14px', borderRadius: '10px', background: '#f0eeff', color: '#4a2a9e', fontSize: '0.85rem', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ userSelect: 'all' }}>{resetInfo}</span>
+          <span style={{ color: '#777683' }}>Kirim ke PIC lewat WA, password lama sudah tidak berlaku.</span>
+          <button type="button" onClick={() => setResetInfo('')} style={{ marginLeft: 'auto', border: 'none', background: 'none', cursor: 'pointer', color: '#777683' }}>Tutup</button>
+        </div>
+      )}
       <SheetGrid
         storageKey={`admin:${kind}-users`}
         headers={HEADERS}
@@ -62,6 +79,13 @@ export default function PicUsers({ kind = 'pic' }: { kind?: 'pic' | 'management'
         customCell={(_r, c, v) => (c === KTP_COL && v
           ? <a href={String(v)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ color: '#6728e4', fontWeight: 600 }}>Lihat KTP</a>
           : undefined)}
+        actionHeader="Akun"
+        rowAction={(row) => (
+          <button type="button" onClick={() => void resetPassword(list[row])}
+            style={{ padding: '4px 10px', borderRadius: '6px', border: '1.5px solid #6728e4', background: 'white', color: '#6728e4', fontSize: '0.72rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
+            Reset password
+          </button>
+        )}
         footer={` · ${list.length} akun ${kind === 'pic' ? 'PIC' : 'Management'}`}
       />
     </div>

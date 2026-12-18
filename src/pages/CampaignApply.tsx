@@ -98,6 +98,7 @@ export default function CampaignApply() {
   const [email, setEmail] = useState(draft.email ?? '');
   const [picUserId, setPicUserId] = useState(draft.picUserId ?? '');
   const [handleBy, setHandleBy] = useState(draft.handleBy ?? '');
+  const [handleByWa, setHandleByWa] = useState(draft.handleByWa ?? '');
   const [customValues, setCustomValues] = useState<Record<string, string | string[]>>(draft.customValues ?? {});
   const [niches, setNiches] = useState<string[]>(draft.niches ?? []);
   // Isian bebas saat pilih "Lainnya": yang tersimpan teks ini (kosong = tetap "Lainnya")
@@ -119,7 +120,7 @@ export default function CampaignApply() {
   const [recentViews, setRecentViews] = useState<string>(draft.recentViews ?? '');
   const [age, setAge] = useState<string>(draft.age ?? '');
   const [gender, setGender] = useState<string>(draft.gender ?? '');
-  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, customValues, niches, otherNiche, province, city, socials, buzzerAccounts, recentViews, age, gender });
+  const draftJson = JSON.stringify({ name, phone, email, picUserId, handleBy, handleByWa, customValues, niches, otherNiche, province, city, socials, buzzerAccounts, recentViews, age, gender });
   useEffect(() => {
     if (submitted) return;
     try { localStorage.setItem(draftKey, draftJson); } catch { /* storage penuh/diblokir: draft dilewati */ }
@@ -289,8 +290,8 @@ export default function CampaignApply() {
       setSubmitError('PIC wajib dipilih.');
       return;
     }
-    if (fields.handleBy && fields.handleByRequired && !handleBy.trim()) {
-      setSubmitError('Handle by wajib diisi.');
+    if (fields.handleBy && fields.handleByRequired && (!handleBy.trim() || !handleByWa.trim())) {
+      setSubmitError('Nama & nomor WA handle by wajib diisi.');
       return;
     }
     const missingCustom = (campaign?.customFields || []).filter((f) => {
@@ -316,7 +317,8 @@ export default function CampaignApply() {
           ? platforms.flatMap((p) => accountsOf(p).map((a) => ({ platform: p, username: a.username, followers: Number(a.followers), ...(p === 'threads' && askRecentViews ? { recentViews: a.recentViews ?? '' } : {}) })))
           : platforms.map((p) => ({ platform: p, username: socials[p].username, followers: Number(socials[p].followers) })),
         picUserId: showPic ? picUserId : undefined,
-        handleBy: fields.handleBy ? handleBy : undefined,
+        // Format tetap di sheet: NAMA HB (kapital) - WA
+        handleBy: fields.handleBy ? [handleBy.trim().toUpperCase(), handleByWa.trim()].filter(Boolean).join(' - ') : undefined,
         customAnswers: customValues,
         ...(askAge ? { age: Number(age) } : {}),
         ...(genderOptions.length ? { gender } : {}),
@@ -516,7 +518,10 @@ export default function CampaignApply() {
             <div style={{ marginBottom: '18px' }}>
               <label style={labelStyle}>Handle by{fields.handleByRequired && ' *'}</label>
               {fieldDesc('handleBy')}
-              <input value={handleBy} onChange={(e) => setHandleBy(e.target.value)} placeholder="Nama HB + nomor WA (mis. Rina 081234567890)" style={inputStyle} />
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <input value={handleBy} onChange={(e) => setHandleBy(e.target.value)} placeholder="Nama handle by" style={inputStyle} />
+                <input value={handleByWa} onChange={(e) => setHandleByWa(e.target.value)} type="tel" inputMode="tel" placeholder="No. WA, mis. 0812..." style={inputStyle} />
+              </div>
             </div>
                 );
               }

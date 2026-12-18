@@ -1,5 +1,4 @@
 import { stageLabel } from '../../lib/stages';
-import AgeGenderCriteria from './AgeGenderCriteria';
 import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,7 +9,8 @@ import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
 import ClientColumnsCard, { type ClientColumn } from './ClientColumnsCard';
 import { APPROVAL_FLOW_OPTIONS, approvalFlowLabel, type ApprovalFlow } from '../../lib/approvalFlow';
-import { buildBroadcast, visitDateText } from '../../lib/broadcast';
+import { buildBroadcast, visitDateText, type FeeOption } from '../../lib/broadcast';
+import FeeOptionsEditor from './FeeOptionsEditor';
 import { SiInstagram, SiTiktok, SiThreads, SiX } from 'react-icons/si';
 import type { IconType } from 'react-icons';
 import api from '../../lib/api';
@@ -34,7 +34,7 @@ interface Campaign {
   approvalFlow?: ApprovalFlow;
   waSenders?: WaSenders;
   type?: 'online' | 'offline'; eventDetails?: { location?: string; date?: string; timeWindow?: string };
-  fee?: { creatorFee?: number; picFee?: number; mgFee?: number }; feeNote?: string; benefits?: string[]; requirements?: string[]; infoLink?: string;
+  fee?: { creatorFee?: number; picFee?: number; mgFee?: number }; feeNote?: string; feeOptions?: FeeOption[]; benefits?: string[]; requirements?: string[]; infoLink?: string;
   brandName?: string | null; timeline?: { startDate?: string; endDate?: string };
   masterSheetUrl?: string | null; reportSheetUrl?: string | null; recapPaymentSheetUrl?: string | null;
 }
@@ -379,6 +379,10 @@ export default function CampaignDetail() {
           assignedPicIds={picUsers.map((p) => p._id)}
           onTogglePic={togglePic}
           onSaved={(customFields, applyFields) => setCampaign((c) => (c ? { ...c, customFields, applyFields } : c))}
+          onConvertCriteria={(key) => {
+            const criteria = { ...campaign.criteria, ...(key === 'age' ? { askAge: false, ages: [] } : { genders: [] }) };
+            void api.patch(`/admin/campaigns/${campaign._id}`, { criteria }).then(() => setCampaign((c) => (c ? { ...c, criteria } : c)));
+          }}
         />
         </>
       )}
@@ -645,6 +649,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   const [picFee, setPicFee] = useState(c.fee?.picFee?.toString() ?? '');
   const [mgFee, setMgFee] = useState(c.fee?.mgFee?.toString() ?? '');
   const [feeNote, setFeeNote] = useState(c.feeNote || '');
+  const [feeOptions, setFeeOptions] = useState<FeeOption[]>(c.feeOptions || []);
   const [infoLink, setInfoLink] = useState(c.infoLink || '');
   const [visitLocation, setVisitLocation] = useState(c.eventDetails?.location || '');
   const [visitDate, setVisitDate] = useState(visitDateText(c.eventDetails?.date));
@@ -657,7 +662,6 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
   const [threadsRecentViews, setThreadsRecentViews] = useState(c.criteria.threadsRecentViews === true);
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(buzzerDraftFrom(c.criteria.buzzerMax));
   const [niches, setNiches] = useState<string[]>(c.criteria.niches || []);
-  const [ageGender, setAgeGender] = useState({ askAge: c.criteria.askAge ?? Boolean(c.criteria.ages?.length), genders: c.criteria.genders ?? [] });
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(c.approvalFlow ?? 'two_step');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -674,12 +678,11 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
         objective: objective.trim(),
         benefits: lines(benefits), requirements: lines(requirements), deliverables: lines(deliverables),
         fee: { creatorFee: numOrUndef(creatorFee), picFee: numOrUndef(picFee), mgFee: numOrUndef(mgFee) },
-        feeNote: feeNote.trim(), infoLink: infoLink.trim(),
+        feeNote: feeNote.trim(), feeOptions, infoLink: infoLink.trim(),
         eventDetails: { location: visitLocation.trim(), date: visitDate.trim() || null, timeWindow: visitTime.trim() },
         approvalFlow,
         criteria: {
           ...c.criteria, platforms, niches, avgMetrics, threadsRecentViews: platforms.includes('threads') && threadsRecentViews, buzzerMax: buzzerMaxFrom(buzzer, platforms),
-          ...ageGender, ages: [],
           minFollowersByPlatform: Object.fromEntries(platforms.map((p) => [p, numOrUndef(minFollowers[p] || '')])),
         },
       };
@@ -692,7 +695,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
       onSaved({
         ...(briefContent !== undefined ? { briefContent: res.data.briefContent } : { broadcastStale: true }),
         name: res.data.name, objective: res.data.objective, benefits: res.data.benefits, requirements: res.data.requirements, deliverables: res.data.deliverables,
-        fee: res.data.fee, feeNote: res.data.feeNote, infoLink: res.data.infoLink, eventDetails: res.data.eventDetails, criteria: res.data.criteria,
+        fee: res.data.fee, feeNote: res.data.feeNote, feeOptions: res.data.feeOptions, infoLink: res.data.infoLink, eventDetails: res.data.eventDetails, criteria: res.data.criteria,
         approvalFlow: res.data.approvalFlow,
       });
     } catch (err) {
@@ -719,6 +722,7 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
         {field('Fee MG / Handle by (Rp)', <input type="number" min={0} value={mgFee} onChange={(e) => setMgFee(e.target.value)} style={editInput} />)}
       </div>
       {field('Catatan Fee', <input value={feeNote} onChange={(e) => setFeeNote(e.target.value)} placeholder="mis. include beli produk 5k" style={editInput} />)}
+      <FeeOptionsEditor value={feeOptions} onChange={setFeeOptions} inputStyle={editInput} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0 12px' }}>
         {field('Benefit (1 baris = 1 poin)', area(benefits, setBenefits, 'Free produk'))}
         {field('Syarat (1 baris = 1 poin)', area(requirements, setRequirements, 'Niche: Lifestyle'))}
@@ -782,7 +786,6 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
           })}
         </div>
       ))}
-      <AgeGenderCriteria askAge={ageGender.askAge} genders={ageGender.genders} onChange={setAgeGender} />
       <p style={{ fontSize: '0.74rem', color: '#777683', marginBottom: '14px', fontFamily: font }}>Domisili creator & budget tidak diubah di sini.</p>
       {error && <p role="alert" style={{ color: '#ba1a1a', fontSize: '0.82rem', marginBottom: '10px' }}>{error}</p>}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>

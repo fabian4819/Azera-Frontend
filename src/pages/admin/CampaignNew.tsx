@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import AgeGenderCriteria from './AgeGenderCriteria';
 import BuzzerSettings from './BuzzerSettings';
 import { buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +6,8 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import api from '../../lib/api';
 import { shortApplyCode } from '../../lib/applyForm';
 import { APPROVAL_FLOW_OPTIONS, type ApprovalFlow } from '../../lib/approvalFlow';
-import { buildBroadcast } from '../../lib/broadcast';
+import { buildBroadcast, type FeeOption } from '../../lib/broadcast';
+import FeeOptionsEditor from './FeeOptionsEditor';
 import { NICHES as niches } from '../../lib/niches';
 import { WILAYAH_API, type WilayahOption } from '../../lib/wilayah';
 import ChecklistDropdown from '../../components/ui/ChecklistDropdown';
@@ -75,9 +75,9 @@ const Pill = ({ label, selected, onClick }: { label: string; selected: boolean; 
 const DRAFT_KEY = 'admin:campaign-new-draft';
 type Draft = {
   brandName: string; name: string; objective: string; selectedNiches: string[]; minFollowers: Record<string, string>;
-  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; askAge?: boolean; ages?: string[]; genders?: string[]; buzzer: BuzzerDraft;
+  provinceIds: string[]; cityIds: string[]; selectedPlatforms: string[]; avgMetrics: boolean; threadsRecentViews?: boolean; buzzer: BuzzerDraft;
   type: 'online' | 'offline'; approvalFlow: ApprovalFlow; eventLocation: string; eventDate: string; eventTimeWindow: string;
-  creatorFee: string; feeNote: string; picFee: string; mgFee: string; benefits: string; requirements: string; sow: string;
+  creatorFee: string; feeNote: string; picFee: string; mgFee: string; feeOptions?: FeeOption[]; benefits: string; requirements: string; sow: string;
   infoLink: string; step: 1 | 2; customFields: CustomField[]; applyFields: ApplyFields; picIds: string[];
 };
 
@@ -106,7 +106,6 @@ export default function CampaignNew() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>(draft.selectedPlatforms ?? []);
   const [avgMetrics, setAvgMetrics] = useState(draft.avgMetrics ?? true);
   const [threadsRecentViews, setThreadsRecentViews] = useState(draft.threadsRecentViews ?? false);
-  const [ageGender, setAgeGender] = useState({ askAge: draft.askAge ?? Boolean(draft.ages?.length), genders: draft.genders ?? [] });
   const [buzzer, setBuzzer] = useState<BuzzerDraft>(draft.buzzer ?? null);
   const [type, setType] = useState<'online' | 'offline'>(draft.type ?? 'online');
   const [approvalFlow, setApprovalFlow] = useState<ApprovalFlow>(draft.approvalFlow ?? 'two_step');
@@ -118,6 +117,7 @@ export default function CampaignNew() {
   const [feeNote, setFeeNote] = useState(draft.feeNote ?? '');
   const [picFee, setPicFee] = useState(draft.picFee ?? '');
   const [mgFee, setMgFee] = useState(draft.mgFee ?? '');
+  const [feeOptions, setFeeOptions] = useState<FeeOption[]>(draft.feeOptions ?? []);
   const [benefits, setBenefits] = useState(draft.benefits ?? '');
   const [requirements, setRequirements] = useState(draft.requirements ?? '');
   const [sow, setSow] = useState(draft.sow ?? '');
@@ -151,7 +151,7 @@ export default function CampaignNew() {
   const cityOptions = provinceIds.flatMap((pid) => (citiesByProvince[pid] || []).map((c) => ({ id: c.id, label: c.name, sub: provinceName(pid) })));
   const cityName = (id: string) => cityOptions.find((c) => c.id === id)?.label || '';
 
-  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, threadsRecentViews, ...ageGender, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
+  const snapshot: Draft = { brandName, name, objective, selectedNiches, minFollowers, provinceIds, cityIds, selectedPlatforms, avgMetrics, threadsRecentViews, buzzer, type, approvalFlow, eventLocation, eventDate, eventTimeWindow, creatorFee, feeNote, picFee, mgFee, feeOptions, benefits, requirements, sow, infoLink, step, customFields, applyFields, picIds };
   const snapshotJson = JSON.stringify(snapshot);
   useEffect(() => {
     if (created) return;
@@ -194,6 +194,7 @@ export default function CampaignNew() {
         deliverables: lines(sow),
         fee: { creatorFee: num(creatorFee), picFee: num(picFee), mgFee: num(mgFee) },
         feeNote: feeNote.trim() || undefined,
+        feeOptions,
         benefits: lines(benefits),
         requirements: lines(requirements),
         infoLink: infoLink.trim() || undefined,
@@ -207,7 +208,6 @@ export default function CampaignNew() {
           platforms: selectedPlatforms,
           avgMetrics,
           threadsRecentViews: selectedPlatforms.includes('threads') && threadsRecentViews,
-          ...ageGender,
           buzzerMax: buzzerMaxFrom(buzzer, selectedPlatforms),
         },
         type,
@@ -326,6 +326,7 @@ export default function CampaignNew() {
               <input value={mgFee} onChange={(e) => setMgFee(e.target.value)} type="number" placeholder="7500" style={inputStyle} />
             </div>
           </div>
+          <FeeOptionsEditor value={feeOptions} onChange={setFeeOptions} inputStyle={inputStyle} />
           <div style={{ marginBottom: '14px' }}>
             <label style={labelStyle}>Benefit Lain</label>
             <textarea value={benefits} onChange={(e) => setBenefits(e.target.value)} rows={3} placeholder={'🎟️ Free tiket konser senilai Rp175.000\n🎶 Guest star: Naykilla, Sal Priadi, dll'} style={{ ...inputStyle, resize: 'vertical' }} />
@@ -429,7 +430,6 @@ export default function CampaignNew() {
             </div>
           </div>
           <p style={{ fontSize: '0.75rem', color: '#777683', marginTop: '6px', marginBottom: '16px', fontFamily: "var(--font-display)" }}>Provinsi & kota kosong = field domisili tidak ditanyakan di form apply.</p>
-          <AgeGenderCriteria askAge={ageGender.askAge} genders={ageGender.genders} onChange={setAgeGender} />
         </div>
 
         {error && <p style={{ color: '#ba1a1a', fontSize: '0.85rem', marginBottom: '16px', fontFamily: "var(--font-display)" }}>{error}</p>}
@@ -447,7 +447,7 @@ export default function CampaignNew() {
             name: name || 'Nama Campaign', type,
             eventDetails: { location: eventLocation, date: eventDate || undefined, timeWindow: eventTimeWindow },
             fee: { creatorFee: num(creatorFee), picFee: num(picFee), mgFee: num(mgFee) },
-            feeNote: feeNote.trim(), benefits: lines(benefits), requirements: lines(requirements), deliverables: lines(sow), infoLink,
+            feeNote: feeNote.trim(), feeOptions, benefits: lines(benefits), requirements: lines(requirements), deliverables: lines(sow), infoLink,
           }, `${window.location.origin}/apply/…`)}
         </pre>
       </aside>
@@ -462,8 +462,6 @@ export default function CampaignNew() {
             buzzerMax={buzzerMaxFrom(buzzer, selectedPlatforms)}
             minFollowers={minFollowers}
             askDomicile={provinceIds.length + cityIds.length > 0}
-            askAge={ageGender.askAge}
-            genders={ageGender.genders}
             niches={selectedNiches}
             threadsRecentViews={selectedPlatforms.includes('threads') && threadsRecentViews}
             onChange={(f, a) => { setCustomFields(f); setApplyFields(a); }}

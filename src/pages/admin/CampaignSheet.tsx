@@ -258,6 +258,15 @@ export default function CampaignSheet() {
     applicantColumns: [...(view?.campaign.applicantColumns ?? []), { id: crypto.randomUUID(), label }],
     clientHiddenColumns: [...new Set([...(view?.campaign.clientHiddenColumns ?? []), label])],
   });
+  // Ganti nama kolom catatan; daftar kolom tersembunyi client pakai label, jadi ikut diganti
+  const renameApplicantColumn = (colId: string, label: string) => {
+    const old = view?.campaign.applicantColumns?.find((c) => c.id === colId)?.label;
+    if (!label || !old || label === old) return;
+    void saveCampaign({
+      applicantColumns: (view?.campaign.applicantColumns ?? []).map((c) => (c.id === colId ? { ...c, label } : c)),
+      clientHiddenColumns: (view?.campaign.clientHiddenColumns ?? []).map((h) => (h === old ? label : h)),
+    });
+  };
   const removeApplicantColumn = (colId: string) => saveCampaign({ applicantColumns: (view?.campaign.applicantColumns ?? []).filter((c) => c.id !== colId) });
   // Urutan & nama kolom per campaign: berlaku juga di dashboard client/PIC/creator dan Google Sheet
   const moveColumn = (from: number, to: number) => {
@@ -737,6 +746,9 @@ export default function CampaignSheet() {
           columnMenu={isMaster ? columnMenu : kind === 'applicants' ? (col, close) => (<>
             {clientHiddenToggle(view.headers[col], Boolean(view.campaign.clientHiddenColumns?.includes(view.headers[col])))}
             {view.columns?.[col]?.key.startsWith('note:') && (
+              <RenameInput initial={view.headers[col]} onRename={(label) => renameApplicantColumn(view.columns![col].key.slice(5), label)} />
+            )}
+            {view.columns?.[col]?.key.startsWith('note:') && (
               <button type="button" onClick={() => { close(); void removeApplicantColumn(view.columns![col].key.slice(5)); }}
                 style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', padding: '8px 12px', border: 'none', background: 'none', cursor: 'pointer', color: '#ba1a1a', fontSize: '0.8rem', fontFamily: f }}>
                 <Trash2 size={14} /> Hapus kolom
@@ -775,6 +787,19 @@ function AddApplicantColumn({ onAdd }: { onAdd: (label: string) => void }) {
         style={{ padding: '6px 10px', borderRadius: '8px', border: 'none', background: '#6728e4', color: 'white', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer', opacity: label.trim() ? 1 : 0.5 }}>
         Tambah kolom
       </button>
+    </div>
+  );
+}
+
+/** Ganti nama kolom catatan di tab Pendaftar (Enter / klik di luar = simpan) */
+function RenameInput({ initial, onRename }: { initial: string; onRename: (label: string) => void }) {
+  const [label, setLabel] = useState(initial);
+  const commit = () => onRename(label.trim());
+  return (
+    <div style={{ padding: '6px 12px' }}>
+      <span style={{ display: 'block', fontSize: '0.7rem', fontWeight: 700, color: '#5f6368', marginBottom: '4px' }}>Ganti nama kolom</span>
+      <input value={label} onChange={(e) => setLabel(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} maxLength={80}
+        aria-label="Ganti nama kolom" style={{ width: '100%', padding: '6px 8px', border: '1.5px solid #c7c8cf', borderRadius: '6px', fontSize: '0.8rem' }} />
     </div>
   );
 }

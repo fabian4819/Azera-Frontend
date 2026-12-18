@@ -3,7 +3,7 @@ import BuzzerSocialField from '../../components/BuzzerSocialField';
 import { Plus, Trash2, Copy, ArrowUp, ArrowDown, X, Circle, Square, GripHorizontal, Lock, Undo2, Pencil, ImagePlus } from 'lucide-react';
 import api from '../../lib/api';
 import { NICHES } from '../../lib/niches';
-import { PLATFORM_LABELS, applyOrder, defaultApplyKeys, talentConfirmLast } from '../../lib/applyForm';
+import { AGE_FIELD_ID, GENDER_FIELD_ID, PLATFORM_LABELS, applyOrder, defaultApplyKeys, talentConfirmLast } from '../../lib/applyForm';
 import ApplySocialField from '../../components/ApplySocialField';
 import CopyFormPicker from './CopyFormPicker';
 
@@ -103,6 +103,8 @@ interface Props {
   assignedPicIds: string[];
   onTogglePic: (pic: { _id: string; name: string; email: string; phone: string }, on: boolean) => Promise<void>;
   onSaved?: (fields: CustomField[], applyFields: ApplyFields) => void;
+  /** Usia/gender dari kriteria campaign diubah jadi pertanyaan biasa: kriteria lama dimatikan */
+  onConvertCriteria?: (key: 'age' | 'gender') => void;
   /** Kriteria campaign: field Recent Views Threads aktif */
   threadsRecentViews?: boolean;
 }
@@ -128,7 +130,7 @@ const answerLine = (w: string, text: string) => (
 );
 
 /** Builder pertanyaan tambahan form Apply, pengalaman ala Google Forms (AD-47). */
-export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, askAge = false, genders = [], niches = [], pics, assignedPicIds, onTogglePic, onSaved, threadsRecentViews = false }: Props) {
+export default function CustomFormBuilder({ campaignId, onChange, initial, initialApplyFields, platforms: allPlatforms = [], buzzerMax, minFollowers = {}, askDomicile = false, askAge = false, genders = [], niches = [], pics, assignedPicIds, onTogglePic, onSaved, onConvertCriteria, threadsRecentViews = false }: Props) {
   const [fields, setFields] = useState<CustomField[]>(initial);
   const [applyFields, setApplyFields] = useState<ApplyFields>(initialApplyFields ?? DEFAULT_APPLY_FIELDS);
   const [saved, setSaved] = useState(JSON.stringify([initial, initialApplyFields ?? DEFAULT_APPLY_FIELDS]));
@@ -241,13 +243,23 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
   const keys = talentConfirmLast(applyOrder(applyFields.order, defaultApplyKeys({ askDomicile, platforms, customIds: fields.map((f) => f.id), age: askAge || applyFields.age, gender: genders.length > 0 || applyFields.gender }))
     .filter((k) => (k !== 'pic' || applyFields.pic) && (k !== 'handleBy' || applyFields.handleBy) && (k !== 'niches' || applyFields.niches !== false)), fields);
   // Pertanyaan baru tepat di bawah kartu `after` (field default maupun custom); tanpa `after` = paling bawah
-  const addField = (after = activeId ?? keys[keys.length - 1]) => {
-    const id = crypto.randomUUID();
+  const addField = (after = activeId ?? keys[keys.length - 1], preset?: CustomField, apply?: Partial<ApplyFields>) => {
+    const field = preset ?? { id: crypto.randomUUID(), label: '', type: 'select', required: false, options: ['Opsi 1'] };
     const at = keys.indexOf(after ?? '');
-    setFields((prev) => [...prev, { id, label: '', type: 'select', required: false, options: ['Opsi 1'] }]);
-    setApply({ order: at === -1 ? [...keys, id] : [...keys.slice(0, at + 1), id, ...keys.slice(at + 1)] });
-    setActiveId(id);
+    setFields((prev) => [...prev, field]);
+    setApply({ ...apply, order: at === -1 ? [...keys, field.id] : [...keys.slice(0, at + 1), field.id, ...keys.slice(at + 1)] });
+    setActiveId(field.id);
   };
+  // Usia & gender = pertanyaan biasa (id tetap, jawaban lama Application.age/gender ikut tampil di kolomnya)
+  const presetField = (key: 'age' | 'gender'): CustomField => key === 'age'
+    ? { id: AGE_FIELD_ID, label: 'Usia', type: 'number', required: true, description: applyFields.descriptions?.age }
+    : { id: GENDER_FIELD_ID, label: 'Gender', type: 'select', required: true, options: (genders.length ? genders : ['male', 'female']).map((g) => (g === 'male' ? 'Male' : 'Female')), description: applyFields.descriptions?.gender };
+  // Field usia/gender bawaan (kriteria / toggle lama) diganti pertanyaan biasa di posisi yang sama
+  const convertFixed = (key: 'age' | 'gender') => {
+    addField(key, presetField(key), applyFields[key] ? { [key]: false } : undefined);
+    if (!applyFields[key]) onConvertCriteria?.(key);
+  };
+  const hasField = (id: string) => fields.some((f) => f.id === id);
   const addBtn = (key: string) => (
     <button type="button" onClick={(e) => { e.stopPropagation(); addField(key); }} title="Tambah pertanyaan di bawah ini" aria-label="Tambah pertanyaan di bawah ini" style={iconBtn}><Plus size={18} /></button>
   );
@@ -437,33 +449,15 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
           case 'domicile': return fixedCard(key, 'Provinsi & Kota / Kabupaten Domisili', (
             <div style={{ display: 'flex', gap: '16px' }}>{answerLine('40%', 'Pilih provinsi ▾')}{answerLine('40%', 'Pilih kota / kabupaten ▾')}</div>
           ));
-          case 'age': case 'gender': {
-            const opts = genders.map((g) => (g === 'male' ? 'Male' : 'Female'));
-            // Dari kriteria campaign, diatur di info campaign (bukan di sini): usia isian angka, gender pilihan
-            if (key === 'age' && askAge) return fixedCard(key, 'Usia', (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {answerLine('40%', 'Angka, mis. 24')}
-                <span style={{ fontSize: '0.74rem', color: '#9a99a6', fontFamily: font }}>Diatur di Kriteria Creator (info campaign).</span>
-              </div>
-            ));
-            if (key === 'gender' && opts.length) return fixedCard(key, 'Gender', (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {opts.map((o) => <span key={o} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', color: '#464652', fontFamily: font }}><span style={{ width: '16px', height: '16px', borderRadius: '50%', border: '2px solid #c7c8cf' }} />{o}</span>)}
-                <span style={{ fontSize: '0.74rem', color: '#9a99a6', fontFamily: font }}>Pilihan diatur di Kriteria Creator (info campaign).</span>
-              </div>
-            ));
-            return (
-        <div key={key} {...cardProps(key)}>
-          {grip(key)}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '10px' }}>
-            {fieldTitle(key === 'age' ? 'Usia' : 'Gender', true)}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>{editBtn(key, 'keterangan')}{addBtn(key)}<button onClick={() => setApply({ [key]: false })} title={`Hapus field ${key === 'age' ? 'Usia' : 'Gender'} dari form`} style={iconBtn}><Trash2 size={18} /></button></div>
-          </div>
-          {descBlock(key)}
-          {answerLine('40%', key === 'age' ? 'Angka, mis. 24' : 'Male / Female')}
-        </div>
-            );
-          }
+          case 'age': case 'gender': return fixedCard(key, key === 'age' ? 'Usia' : 'Gender', (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              {answerLine('40%', key === 'age' ? 'Angka, mis. 24' : (genders.length ? genders : ['male', 'female']).map((g) => (g === 'male' ? 'Male' : 'Female')).join(' / '))}
+              <button type="button" onClick={(e) => { e.stopPropagation(); convertFixed(key); }}
+                style={{ padding: '6px 12px', borderRadius: '999px', border: '1.5px solid #6728e4', background: 'white', color: '#6728e4', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', fontFamily: font }}>
+                Ubah jadi pertanyaan bisa diedit
+              </button>
+            </div>
+          ));
           case 'pic': return (
         <div key="pic" {...cardProps('pic')}>
           {grip('pic')}
@@ -690,6 +684,12 @@ export default function CustomFormBuilder({ campaignId, onChange, initial, initi
         >
           <Plus size={22} />
         </button>
+        {(['age', 'gender'] as const).filter((k) => !keys.includes(k) && !hasField(k === 'age' ? AGE_FIELD_ID : GENDER_FIELD_ID)).map((k) => (
+          <button key={k} type="button" onClick={() => addField(undefined, presetField(k))} title={`Tambah pertanyaan ${k === 'age' ? 'Usia' : 'Gender'}`}
+            style={{ display: 'block', margin: '10px auto 0', padding: '5px 8px', borderRadius: '999px', border: '1.5px solid #6728e4', background: 'white', color: '#6728e4', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
+            + {k === 'age' ? 'Usia' : 'Gender'}
+          </button>
+        ))}
       </div>
       <style>{`@media (max-width: 860px) { .fb-side { position: fixed !important; top: auto !important; right: 20px; bottom: 96px; z-index: 30; } }`}</style>
     </div>

@@ -1,3 +1,6 @@
+/** Opsi fee tambahan (mis. tier No-minimum vs Micro); fee teks bebas, fee PIC/MG cuma di grup PIC */
+export interface FeeOption { label?: string; fee?: string; picFee?: number; mgFee?: number }
+
 /** Data campaign yang dipakai menyusun Broadcast Campaign (format WA listing Azera). */
 export interface BroadcastInput {
   name: string;
@@ -5,6 +8,7 @@ export interface BroadcastInput {
   eventDetails?: { location?: string; date?: string; timeWindow?: string };
   fee?: { creatorFee?: number; picFee?: number; mgFee?: number };
   feeNote?: string;
+  feeOptions?: FeeOption[];
   benefits?: string[];
   requirements?: string[];
   deliverables?: string[];
@@ -33,12 +37,20 @@ export function buildBroadcast(c: BroadcastInput, applyUrl: string): string {
   const info = [ev?.location && `📍 ${ev.location}`, when && `📅 ${when}`, ev?.timeWindow && `🕓 ${ev.timeWindow}`].filter(Boolean);
   if (info.length) sections.push(info.join('\n'));
 
+  const opts = (c.feeOptions || []).filter((o) => o.label?.trim() || o.fee?.trim());
   const fee = c.fee?.creatorFee ? `💰 Fee ${rp(c.fee.creatorFee)}${c.feeNote ? ` (${c.feeNote})` : ''}` : '';
-  const benefit = [fee, list(c.benefits)].filter(Boolean).join('\n');
+  const optLines = opts.map((o) => `💰 ${[o.label?.trim(), o.fee?.trim()].filter(Boolean).join(': ')}`);
+  const benefit = [fee, ...optLines, list(c.benefits)].filter(Boolean).join('\n');
   if (benefit) sections.push(`*Benefit:*\n${benefit}`);
 
-  const picMg = [c.fee?.picFee && `fee pic ${k(c.fee.picFee)}`, c.fee?.mgFee && `mg ${k(c.fee.mgFee)}`].filter(Boolean);
-  if (picMg.length) sections.push(`_${picMg.join(', ')}_`);
+  // Fee PIC/MG per opsi, tiap baris diawali "fee pic"/"mg" supaya dibuang otomatis di grup creator & halaman apply
+  const picMg = (pic?: number, mg?: number, of?: string) => {
+    const xs = [pic && `fee pic ${k(pic)}`, mg && `mg ${k(mg)}`].filter(Boolean);
+    return xs.length ? `_${xs.join(', ')}${opts.length && of ? ` (${of})` : ''}_` : '';
+  };
+  const picMgLines = [picMg(c.fee?.picFee, c.fee?.mgFee, c.feeNote || (c.fee?.creatorFee ? rp(c.fee.creatorFee) : '')),
+    ...opts.map((o) => picMg(o.picFee, o.mgFee, o.label?.trim() || o.fee?.trim()))].filter(Boolean);
+  if (picMgLines.length) sections.push(picMgLines.join('\n'));
 
   if (list(c.requirements)) sections.push(`*Syarat:*\n${list(c.requirements)}`);
   if (list(c.deliverables)) sections.push(`*SOW:*\n${list(c.deliverables)}`);

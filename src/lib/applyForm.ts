@@ -37,3 +37,7 @@ export const talentConfirmLast = (keys: string[], fields: { id: string; label?: 
 
 /** Link apply pendek /apply/<kode>, kode = 6 hex terakhir applySlug (server terima slug lengkap maupun kode). */
 export const shortApplyCode = (applySlug: string) => applySlug.split('-').pop() || applySlug;
+
+/** Id tetap pertanyaan Usia / Gender (tombol cepat di builder); jawaban lama Application.age/gender ikut tampil di kolomnya */
+export const AGE_FIELD_ID = 'age_q';
+export const GENDER_FIELD_ID = 'gender_q';

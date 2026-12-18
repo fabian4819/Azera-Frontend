@@ -910,7 +910,7 @@ export default function SheetGrid({
     return (
       <span style={{ display: 'flex', alignItems: 'center', gap: '6px', opacity: busy ? 0.5 : 1 }}>
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {busy ? 'Menyimpan…' : v === '' && editable ? <span style={{ color: '#9a99a6' }}>Klik untuk isi</span> : renderCell(v, headers[col])}
+          {busy ? 'Menyimpan…' : v === '' && editable ? <span style={{ color: '#9a99a6' }}>Klik 2x untuk isi</span> : renderCell(v, headers[col])}
         </span>
         {editable && !busy && <Pencil size={11} color="#9a99a6" style={{ flexShrink: 0 }} />}
       </span>
@@ -1236,11 +1236,12 @@ export default function SheetGrid({
                         onMouseLeave={() => setTip(null)}
                         // Saat mengetik rumus, klik sel lain menyisipkan referensinya (tidak menutup editor)
                         data-cell={`${p}:${cpos}`}
+                        // Klik pertama = pilih sel (bisa Ctrl+C/V/D ala Sheets), klik lagi di sel aktif / dobel klik / ketik = edit
                         onMouseDown={isFormulaEdit && !isEditingHere ? (e) => { e.preventDefault(); e.stopPropagation(); insertRef(ci, no, e.shiftKey); }
-                          : isEditingHere ? undefined : (e) => { if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: [p, cpos] }); } else setSel({ a: [p, cpos], b: [p, cpos] }); if (!editable) focusGrid(); }}
-                        onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable ? (e) => { e.stopPropagation(); if (!e.shiftKey) startEdit(i, ci); else focusGrid(); } : undefined}
+                          : isEditingHere ? undefined : (e) => { e.currentTarget.dataset.wasActive = active && !e.shiftKey ? '1' : ''; if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: [p, cpos] }); } else setSel({ a: [p, cpos], b: [p, cpos] }); }}
+                        onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable && !isEditingHere ? (e) => { e.stopPropagation(); if (e.currentTarget.dataset.wasActive) startEdit(i, ci); else focusGrid(); } : (e) => { if (!isEditingHere && !(e.target as HTMLElement).closest('a,button,input,select')) focusGrid(); }}
                         title={errMsg ?? (formulaAt?.(i, ci) ? `Rumus: ${formulaAt(i, ci)}` : undefined)}
-                        onDoubleClick={activity && !editable ? () => void openCellAct(i, ci) : undefined}
+                        onDoubleClick={activity && !editable ? () => void openCellAct(i, ci) : editable && !isEditingHere ? () => startEdit(i, ci) : undefined}
                         style={{ ...cellBase, position: 'relative', ...colW(ci), background: refHit ? '#dbe8fd' : selected && !active ? '#e8f0fe' : isHit(v) ? '#fff0a8' : dup ? '#fde7c9' : tint ?? (editable && !isSel ? '#fffdf2' : bg), cursor: isFormulaEdit ? 'cell' : editable ? 'text' : 'default', textAlign: numericCols.has(ci) ? 'right' : 'left', ...(errMsg ? { color: '#c5221f', fontWeight: 700 } : {}), ...(refHit || active ? { boxShadow: 'inset 0 0 0 2px #1a73e8' } : {}), ...colStick(ci, 3), ...rowStick(p, ci) }}>
                         {nComments > 0 && <span title={`${nComments} komentar, pilih sel lalu klik Komentar`} style={{ position: 'absolute', top: 0, right: 0, width: 0, height: 0, borderTop: '8px solid #6728e4', borderLeft: '8px solid transparent' }} />}
                         {custom ?? (canEdit ? renderEditableCell(i, ci, v) : renderCell(v, headers[ci]))}
