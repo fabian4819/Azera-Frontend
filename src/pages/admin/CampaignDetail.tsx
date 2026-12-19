@@ -269,7 +269,7 @@ export default function CampaignDetail() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           <div style={{ position: 'relative' }}>
             <button onClick={() => setDupMenu((v) => !v)} disabled={duplicating} title="Buat campaign baru dengan form, kriteria, fee & PIC yang sama"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}}>
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}>
               <Copy size={14} /> {duplicating ? 'Menduplikat...' : 'Duplikat campaign'} <ChevronDown size={14} />
             </button>
             {dupMenu && (<>
