@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, Check, ChevronDown, Copy, ExternalLink, Folder
 import Navbar from './layout/Navbar';
 import SheetGrid, { type Cell, type CellKind } from './SheetGrid';
 import ReviewStatusCell from './ReviewStatusCell';
+import StatusSelect from './StatusSelect';
 import BriefEditor, { BriefView, type BriefBlock } from './BriefEditor';
 
 const f = 'var(--font-display)';
@@ -48,11 +49,6 @@ export interface ApplicantsView {
 }
 
 const AUDIENCE_LABEL: Record<BoardAudience, string> = { creator: 'Dashboard Creator', pic: 'Dashboard PIC', client: 'Dashboard Client' };
-const STATUS_STYLE: Record<string, { bg: string; color: string; label: string }> = {
-  pending: { bg: '#fff4d6', color: '#8a5a00', label: 'Pending' },
-  accepted: { bg: '#d7f5e3', color: '#146c2e', label: 'Approved' },
-  rejected: { bg: '#ffdad6', color: '#93000a', label: 'Rejected' },
-};
 
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 
@@ -114,21 +110,8 @@ function ApplicantsTab({ view, onDecide, onNote, onField }: {
     const appId = view.rowIds[row];
     const status = view.rowStatus[row] ?? 'pending';
     const busy = deciding === appId;
-    const s = STATUS_STYLE[status] ?? STATUS_STYLE.pending;
-    const btn = (bg: string, color: string): React.CSSProperties => ({
-      display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 10px', borderRadius: '6px', border: 'none',
-      background: bg, color, fontSize: '0.72rem', fontWeight: 700, cursor: busy ? 'wait' : 'pointer', opacity: busy ? 0.6 : 1,
-    });
     return (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-        <span style={{ background: s.bg, color: s.color, borderRadius: '999px', padding: '2px 9px', fontSize: '0.7rem', fontWeight: 700 }}>{s.label}</span>
-        {status !== 'accepted' && (
-          <button type="button" disabled={busy} onClick={() => void decide(appId, 'accepted')} style={btn('#146c2e', 'white')}><Check size={12} /> Approve</button>
-        )}
-        {status !== 'rejected' && (
-          <button type="button" disabled={busy} onClick={() => void decide(appId, 'rejected')} style={btn('#ffdad6', '#93000a')}><X size={12} /> Reject</button>
-        )}
-      </span>
+      <StatusSelect status={status} busy={busy} onChange={(next) => void decide(appId, next)} />
     );
   };
 
@@ -143,7 +126,8 @@ function ApplicantsTab({ view, onDecide, onNote, onField }: {
       {/* Kolom paling kanan = Catatan Client + kolom bebas buatan admin: cuma ini yang bisa diketik client */}
       <SheetGrid storageKey="board:listing" headers={[...view.headers, 'Catatan Client', ...extra.map((c) => c.label)]}
         rows={view.rows.map((r, i) => [...r, view.rowClientNotes?.[i] ?? '', ...extra.map((c) => view.rowClientFields?.[i]?.[c.id] ?? '')])}
-        emptyText="Belum ada kandidat yang lolos kurasi admin." actionHeader="Status" rowAction={rowAction} maxHeight="calc(100vh - 200px)"
+        emptyText="Belum ada kandidat yang lolos kurasi admin." actionHeader="Status" rowAction={rowAction}
+        actionFilter={{ options: [{ value: 'pending', label: 'Pending' }, { value: 'accepted', label: 'Approved' }, { value: 'rejected', label: 'Rejected' }], values: view.rowStatus }} maxHeight="calc(100vh - 200px)"
         canEdit={(_row, col) => (col === noteCol && Boolean(onNote)) || (col > noteCol && Boolean(onField))}
         onEdit={(row, col, value) => (col === noteCol ? onNote!(view.rowIds[row], value) : onField!(view.rowIds[row], extra[col - noteCol - 1].id, value))} />
     </section>

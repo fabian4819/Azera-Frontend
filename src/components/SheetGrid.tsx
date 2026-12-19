@@ -240,6 +240,8 @@ interface SheetGridProps {
   /** Kolom tambahan paling kanan, mis. tombol Approve/Reject */
   actionHeader?: string;
   rowAction?: (row: number) => ReactNode;
+  /** Filter kolom aksi (mis. status pendaftar): dropdown di judul kolom aksi, nilai per baris (index asli) */
+  actionFilter?: { options: { value: string; label: string }[]; values: string[] };
   footer?: ReactNode;
   maxHeight?: string;
   /** Admin: pengaturan kolom di dropdown header (nama, sumber data, akses creator, hapus) */
@@ -299,7 +301,7 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
-  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, footer, maxHeight,
+  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, actionFilter, footer, maxHeight,
   columnMenu, headerIcon, addColumnMenu, customCell, storageKey, configKey, activity, onRowClick, onMoveColumn, bulkActions, searchHighlight,
 }: SheetGridProps) {
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
@@ -384,7 +386,9 @@ export default function SheetGrid({
 
   // Nomor baris asli (baris 1 = header, sama dgn sheet) tetap dipakai walau difilter
   const activeFilters = [...Object.entries(hidden).filter(([, s]) => s.size > 0), ...Object.entries(only), ...Object.entries(cond)];
-  const filtered = Boolean(query.trim() && !searchHighlight) || activeFilters.length > 0;
+  const [actionPick, setActionPick] = useState('');
+  const actionValues = actionFilter?.values;
+  const filtered = Boolean(query.trim() && !searchHighlight) || activeFilters.length > 0 || Boolean(actionPick && actionFilter);
   const q = query.trim().toLowerCase();
   const rows = useMemo(() => {
     let out = allRows.map((r, i) => ({ r, i, no: i + 2 }));
@@ -395,9 +399,10 @@ export default function SheetGrid({
     if (onlyActive.length) out = out.filter(({ r }) => onlyActive.every(([ci, s]) => s.has(String(r[Number(ci)] ?? ''))));
     const condActive = Object.entries(cond);
     if (condActive.length) out = out.filter(({ r }) => condActive.every(([ci, c]) => matchCond(r[Number(ci)], c)));
+    if (actionPick && actionValues) out = out.filter(({ i }) => (actionValues[i] ?? '') === actionPick);
     if (sort) out = [...out].sort((a, b) => compareCells(a.r[sort.col], b.r[sort.col], sort.dir));
     return out;
-  }, [allRows, q, searchHighlight, hidden, only, cond, sort]);
+  }, [allRows, q, searchHighlight, hidden, only, cond, sort, actionPick, actionValues]);
   const isHit = (v: Cell | undefined) => Boolean(searchHighlight && q && String(v ?? '').toLowerCase().includes(q));
   // Posisi sel yang cocok [baris tampil, kolom tampil], urut baca kiri→kanan, atas→bawah
   const hits = useMemo(() => {
@@ -1195,7 +1200,20 @@ export default function SheetGrid({
                   </button>
                 </th>
               )}
-              {rowAction && <th style={{ ...cellBase, background: '#f3f0ff', fontWeight: 700, textAlign: 'left', ...stickyRight, zIndex: 3 }}>{actionHeader ?? 'Aksi'}</th>}
+              {rowAction && <th style={{ ...cellBase, background: '#f3f0ff', fontWeight: 700, textAlign: 'left', ...stickyRight, zIndex: 3 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {actionHeader ?? 'Aksi'}
+                  {actionFilter && (
+                    <select value={actionPick} onChange={(e) => setActionPick(e.target.value)} aria-label={`Filter ${actionHeader ?? 'Aksi'}`}
+                      style={{ fontSize: '0.72rem', border: '1px solid #c9b6f7', borderRadius: '6px', padding: '1px 4px', background: actionPick ? '#e1e0ff' : 'white', color: '#1b1b24', cursor: 'pointer' }}>
+                      <option value="">Semua ({allRows.length})</option>
+                      {actionFilter.options.map((o) => (
+                        <option key={o.value} value={o.value}>{o.label} ({allRows.filter((_, i) => actionFilter.values[i] === o.value).length})</option>
+                      ))}
+                    </select>
+                  )}
+                </span>
+              </th>}
             </tr>
           </thead>
           <tbody>

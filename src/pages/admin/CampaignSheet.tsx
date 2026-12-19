@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Copy, ExternalLink, EyeOff, MessageCircle, RefreshCw,
 import api from '../../lib/api';
 import SheetGrid, { type Cell, type CellKind } from '../../components/SheetGrid';
 import ReviewStatusCell from '../../components/ReviewStatusCell';
+import StatusSelect from '../../components/StatusSelect';
 import { AccessIcon, AddColumnMenu, ColumnLayout, ColumnMenu, type Access, type ProgressColumn } from './ColumnManager';
 import { SHEET_TABS, type SheetKind } from './sheetTabs';
 import ClientSheetApprove from './ClientSheetApprove';
@@ -553,13 +554,7 @@ export default function CampaignSheet() {
     }
     return (
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-        <span style={{ background: s.bg, color: s.color, borderRadius: '999px', padding: '2px 9px', fontSize: '0.7rem', fontWeight: 700 }}>{s.label}</span>
-        {status !== 'accepted' && (
-          <button type="button" disabled={busy} onClick={() => decide(row, 'accepted')} style={btn('#146c2e', 'white')}><Check size={12} /> Approve</button>
-        )}
-        {status !== 'rejected' && (
-          <button type="button" disabled={busy} onClick={() => decide(row, 'rejected')} style={btn('#ffdad6', '#93000a')}><X size={12} /> Reject</button>
-        )}
+        <StatusSelect status={status} busy={busy} onChange={(next) => void decide(row, next)} />
         {status === 'accepted' && (
           <button type="button" onClick={() => copyPortal(row)} title="Salin magic link portal creator ini" style={btn('#f0eeff', '#6728e4')}>
             <Copy size={12} /> {copied === appId ? 'Tersalin' : 'Link'}
@@ -740,6 +735,7 @@ export default function CampaignSheet() {
           onUpload={uploadCell}
           actionHeader={isRecap ? 'Aksi' : 'Status'}
           rowAction={kind === 'applicants' ? applicantAction : isRecap ? creatorRecapAction : undefined}
+          actionFilter={kind === 'applicants' ? { options: Object.entries(STATUS_STYLE).map(([value, { label }]) => ({ value, label })), values: view.rowStatus ?? [] } : undefined}
           bulkActions={kind === 'applicants' ? (rows, clear) => (<>{bulkBtn('Approve', () => void bulkDecide(rows, 'accepted', clear), 'ok')}{bulkBtn('Reject', () => void bulkDecide(rows, 'rejected', clear), 'bad')}</>)
             : isRecap ? (rows, clear) => (<>{bulkBtn('Tandai Lunas', () => void bulkPaid(rows, true, clear), 'ok')}{bulkBtn('Tandai Belum Lunas', () => void bulkPaid(rows, false, clear))}</>)
               : undefined}
