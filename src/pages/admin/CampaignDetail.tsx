@@ -3,7 +3,7 @@ import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen, RefreshCw, ChevronDown } from 'lucide-react';
 import { NICHES } from '../../lib/niches';
 import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
@@ -267,14 +267,19 @@ export default function CampaignDetail() {
           )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <button onClick={() => setDupMenu((v) => !v)} disabled={duplicating} title="Buat campaign baru dengan form, kriteria, fee & PIC yang sama"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}>
-            <Copy size={14} /> {duplicating ? 'Menduplikat...' : 'Duplikat campaign'}
-          </button>
-          {dupMenu && (<>
-            <button onClick={() => void duplicateCampaign(false)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}>Tanpa pendaftar</button>
-            <button onClick={() => void duplicateCampaign(true)} title="Pendaftar ikut disalin dengan status Pending, tinggal approve ulang" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}>+ Data pendaftar</button>
-          </>)}
+          <div style={{ position: 'relative' }}>
+            <button onClick={() => setDupMenu((v) => !v)} disabled={duplicating} title="Buat campaign baru dengan form, kriteria, fee & PIC yang sama"
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #c9b6f7', background: 'white', color: '#6728e4', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: duplicating ? 'wait' : 'pointer' }}}>
+              <Copy size={14} /> {duplicating ? 'Menduplikat...' : 'Duplikat campaign'} <ChevronDown size={14} />
+            </button>
+            {dupMenu && (<>
+              <div onClick={() => setDupMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+              <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 4px)', zIndex: 41, background: 'white', border: '1px solid #e4e1ec', borderRadius: '10px', boxShadow: '0 8px 24px rgba(30,10,94,0.15)', overflow: 'hidden', minWidth: '100%' }}>
+                <button role="menuitem" onClick={() => void duplicateCampaign(false)} style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 14px', border: 'none', background: 'white', color: '#1b1b24', fontSize: '0.8rem', fontFamily: "var(--font-display)", cursor: 'pointer', whiteSpace: 'nowrap' }}>Tanpa pendaftar</button>
+                <button role="menuitem" onClick={() => void duplicateCampaign(true)} title="Pendaftar ikut disalin dengan status Pending, tinggal approve ulang" style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 14px', border: 'none', background: 'white', color: '#1b1b24', fontSize: '0.8rem', fontFamily: "var(--font-display)", cursor: 'pointer', whiteSpace: 'nowrap' }}>Dengan data pendaftar</button>
+              </div>
+            </>)}
+          </div>
           <span style={{ background: '#e1e0ff', color: '#6728e4', borderRadius: '999px', padding: '4px 12px', fontSize: '0.75rem', fontWeight: 700 }}>
             {stageLabel(campaign.workflowStage)}
           </span>
