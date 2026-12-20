@@ -621,6 +621,13 @@ export default function SheetGrid({
     setPasteInfo(`${(box.p1 - box.p0 + 1) * (box.c1 - box.c0 + 1)} sel disalin.`);
   };
   const focusGrid = () => scrollRef.current?.focus({ preventScroll: true });
+  // Blok sel dengan drag mouse/touchpad (tahan klik lalu geser), seperti Sheets
+  const dragging = useRef(false);
+  useEffect(() => {
+    const up = () => { if (dragging.current) { dragging.current = false; focusGrid(); } };
+    window.addEventListener('mouseup', up);
+    return () => window.removeEventListener('mouseup', up);
+  }, []);
   const startEditWith = (i: number, ci: number, initial: string) => {
     startEdit(i, ci);
     setEditing((e) => (e ? { ...e, value: initial } : e));
@@ -1250,13 +1257,19 @@ export default function SheetGrid({
                     const errMsg = typeof v === 'string' ? FORMULA_ERRORS[v] : undefined;
                     return (
                       <td key={ci}
-                        onMouseEnter={editable || custom !== undefined ? undefined : (e) => showTip(e, String(v))}
+                        onMouseEnter={(e) => {
+                          if (dragging.current) { setSel((s) => (s ? { a: s.a, b: [p, cpos] } : s)); return; }
+                          if (!editable && custom === undefined) showTip(e, String(v));
+                        }}
                         onMouseLeave={() => setTip(null)}
                         // Saat mengetik rumus, klik sel lain menyisipkan referensinya (tidak menutup editor)
                         data-cell={`${p}:${cpos}`}
                         // Klik pertama = pilih sel (bisa Ctrl+C/V/D ala Sheets), klik lagi di sel aktif / dobel klik / ketik = edit
                         onMouseDown={isFormulaEdit && !isEditingHere ? (e) => { e.preventDefault(); e.stopPropagation(); insertRef(ci, no, e.shiftKey); }
-                          : isEditingHere ? undefined : (e) => { e.currentTarget.dataset.wasActive = active && !e.shiftKey ? '1' : ''; if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: [p, cpos] }); } else setSel({ a: [p, cpos], b: [p, cpos] }); }}
+                          : isEditingHere ? undefined : (e) => { e.currentTarget.dataset.wasActive = active && !e.shiftKey ? '1' : ''; if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: [p, cpos] }); return; }
+                            setSel({ a: [p, cpos], b: [p, cpos] });
+                            // Tombol/link/input di dalam sel tetap bisa diklik; selain itu mulai blok (tanpa seleksi teks browser)
+                            if (e.button === 0 && !(e.target as HTMLElement).closest('a,button,input,select,textarea')) { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); dragging.current = true; } }}
                         onClick={isFormulaEdit && !isEditingHere ? (e) => e.stopPropagation() : editable && !isEditingHere ? (e) => { e.stopPropagation(); if (e.currentTarget.dataset.wasActive) startEdit(i, ci); else focusGrid(); } : (e) => { if (!isEditingHere && !(e.target as HTMLElement).closest('a,button,input,select')) focusGrid(); }}
                         title={errMsg ?? (formulaAt?.(i, ci) ? `Rumus: ${formulaAt(i, ci)}` : undefined)}
                         onDoubleClick={activity && !editable ? () => void openCellAct(i, ci) : editable && !isEditingHere ? () => startEdit(i, ci) : undefined}
