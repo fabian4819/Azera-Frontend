@@ -258,6 +258,8 @@ interface SheetGridProps {
   configKey?: string;
   /** Komentar & riwayat per sel (key tabel sama dengan configKey di server); id baris & identitas kolom per index asli */
   activity?: { key: string; rowIdOf: (row: number) => string | undefined; columnOf?: (col: number) => string };
+  /** Id baris (index asli) untuk Undo edit sel, supaya tetap kena baris yang benar walau urutan berubah setelah reload */
+  rowKey?: (row: number) => string | undefined;
   /** Klik baris (index asli), mis. buka halaman detail. Ctrl/⌘ diteruskan supaya bisa buka tab baru. */
   onRowClick?: (row: number, e: React.MouseEvent) => void;
   /** Admin: drag & drop judul kolom; kolom `from` dipindah ke posisi `to` (index asli) */
@@ -301,7 +303,7 @@ const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 
 /** Tabel ala Google Sheets: cari, filter & urutkan per kolom, plus edit sel progress langsung di tabel. */
 export default function SheetGrid({
-  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, actionFilter, footer, maxHeight,
+  headers, rows: allRows, totals, hint, emptyText, canEdit, kindOf, onEdit, formulaAt, onUpload, highlightRow, actionHeader, rowAction, actionFilter, footer, rowKey, maxHeight,
   columnMenu, headerIcon, addColumnMenu, customCell, storageKey, configKey, activity, onRowClick, onMoveColumn, bulkActions, searchHighlight,
 }: SheetGridProps) {
   const [addMenu, setAddMenu] = useState<DOMRect | null>(null);
@@ -325,12 +327,12 @@ export default function SheetGrid({
   // yang disembunyikan. Semua lewat riwayat supaya salah pencet bisa di-Undo.
   // Kolom tersembunyi disimpan di browser per tabel (pakai judul kolom), jadi tetap tersembunyi saat link dibuka lagi
   const colsKey = `${storageKey ?? `grid:${headers[0] ?? ''}`}:hiddenCols`;
-  const [view, setView, undoView, canUndo] = useViewHistory<GridView>((() => {
+  const [view, setView, undoView, canUndoView, viewDepth] = useViewHistory<GridView>((() => {
     try {
       const saved: string[] = JSON.parse(localStorage.getItem(colsKey) || '[]');
       return { ...EMPTY_VIEW, hiddenCols: saved.map((h) => headers.indexOf(h)).filter((i) => i >= 0) };
     } catch { return EMPTY_VIEW; }
-  })());
+  })(), { keyboard: false });
   const { sort, hidden, only, hiddenCols } = view;
   useEffect(() => {
     try { localStorage.setItem(colsKey, JSON.stringify(hiddenCols.map((ci) => headers[ci]).filter(Boolean))); } catch { /* abaikan */ }
@@ -525,6 +527,13 @@ export default function SheetGrid({
     setEditValue(head + after, head.length);
   };
 
+  // Riwayat edit sel untuk Undo (lihat undoAll)
+  const keyOf = (i: number) => (rowKey ?? activity?.rowIdOf)?.(i);
+  const [editLog, setEditLog] = useState<{ cells: { i: number; key?: string; ci: number; before: string }[]; depth: number }[]>([]);
+  const recordEdits = (cells: { i: number; ci: number; before: string }[]) => {
+    if (cells.length) setEditLog((l) => [...l.slice(-49), { cells: cells.map((c) => ({ ...c, key: keyOf(c.i) })), depth: viewDepth }]);
+  };
+
   const startEdit = (row: number, col: number) => {
     if (!canEdit?.(row, col) || (lockedCol(col) && !isOwner) || saving) return;
     if (kindOf?.(col) === 'file' || kindOf?.(col) === 'media') return;
@@ -541,7 +550,9 @@ export default function SheetGrid({
     if (value.trim() === rawOf(row, col)) return;
     setSaving(`${row}:${col}`);
     try {
+      const before = rawOf(row, col);
       await onEdit(row, col, value);
+      recordEdits([{ i: row, ci: col, before }]);
     } catch (err) {
       setActionError(errorMessage(err));
     } finally {
@@ -576,16 +587,19 @@ export default function SheetGrid({
   };
   const writable = (i: number, ci: number) => Boolean(onEdit && canEdit?.(i, ci) && !(lockedCol(ci) && !isOwner) && kindOf?.(ci) !== 'file' && kindOf?.(ci) !== 'media');
   /** Simpan banyak sel berurutan; sel yang tidak bisa diedit dilewati, ringkasan tampil di atas tabel */
-  const writeCells = async (cells: { i: number; ci: number; value: string }[], skippedBefore = 0) => {
+  const writeCells = async (cells: { i: number; ci: number; value: string }[], skippedBefore = 0, record = true) => {
     let done = 0, skipped = skippedBefore;
     const errors: string[] = [];
+    const changed: { i: number; ci: number; before: string }[] = [];
     for (const { i, ci, value } of cells) {
       if (!writable(i, ci)) { skipped++; continue; }
-      if (value === rawOf(i, ci)) { done++; continue; }
+      const before = rawOf(i, ci);
+      if (value === before) { done++; continue; }
       setSaving(`${i}:${ci}`);
-      try { await onEdit!(i, ci, value); done++; } catch (err) { errors.push(errorMessage(err)); }
+      try { await onEdit!(i, ci, value); done++; changed.push({ i, ci, before }); } catch (err) { errors.push(errorMessage(err)); }
     }
     setSaving(null);
+    if (record) recordEdits(changed);
     setPasteInfo(`${done} sel tersimpan${skipped ? `, ${skipped} dilewati (tidak bisa diedit / di luar tabel)` : ''}.`);
     if (errors.length) setActionError(`${errors.length} sel gagal disimpan: ${errors[0]}`);
   };
@@ -621,6 +635,8 @@ export default function SheetGrid({
     setPasteInfo(`${(box.p1 - box.p0 + 1) * (box.c1 - box.c0 + 1)} sel disalin.`);
   };
   const focusGrid = () => scrollRef.current?.focus({ preventScroll: true });
+  // ---- Undo edit sel (paste, hapus, isi ke bawah, edit satu sel) digabung dengan undo tampilan: `depth` = jumlah
+  // riwayat tampilan saat edit dicatat, jadi yang dibatalkan selalu aksi terakhir (tampilan atau isi sel). ----
   // Blok sel dengan drag mouse/touchpad (tahan klik lalu geser), seperti Sheets
   const dragging = useRef(false);
   useEffect(() => {
@@ -714,6 +730,30 @@ export default function SheetGrid({
   const [config, setConfig] = useState<{ validations: Record<string, string[]>; rules: Rule[]; views: SavedView[]; locks?: string[] }>({ validations: {}, rules: [], views: [], locks: [] });
   const [isOwner] = useState(() => { try { const r = JSON.parse(localStorage.getItem('azera_admin') || '{}').role; return r === 'owner' || r === 'developer'; } catch { return false; } });
   const lockedCol = (ci: number) => Boolean(config.locks?.includes(headers[ci]));
+  const canUndo = canUndoView || editLog.length > 0;
+  const undoAll = () => {
+    const last = editLog[editLog.length - 1];
+    if (!last || last.depth < viewDepth) { undoView(); return; }
+    setEditLog((l) => l.slice(0, -1));
+    // Baris dicari ulang lewat id (urutan bisa berubah setelah data dimuat ulang); tanpa id pakai index asli
+    const idx = (c: { i: number; key?: string }) => (c.key ? allRows.findIndex((_, j) => keyOf(j) === c.key) : c.i);
+    void writeCells(last.cells.map((c) => ({ i: idx(c), ci: c.ci, value: c.before })).filter((c) => c.i >= 0), 0, false)
+      .then(() => setPasteInfo(`Undo: ${last.cells.length} sel dikembalikan.`));
+  };
+  const undoRef = useRef(undoAll);
+  useEffect(() => { undoRef.current = undoAll; });
+  useEffect(() => {
+    if (!canUndo) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
+      // Ctrl+Z di kotak teks tetap undo ketikan bawaan browser
+      if ((e.target as HTMLElement).closest?.('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault();
+      undoRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canUndo]);
   const cfgUrl = configKey ? `/admin/sheet-config/${encodeURIComponent(configKey)}` : '';
   useEffect(() => {
     if (!cfgUrl) return;
@@ -976,7 +1016,7 @@ export default function SheetGrid({
             columns={headers.map((h, ci) => ({ id: String(ci), label: `${colLetter(ci)} · ${h}`, visible: !hiddenCols.includes(ci) }))}
             onToggleColumn={(id) => toggleCol(Number(id))}
             onShowAll={() => setView((v) => ({ ...v, hiddenCols: [] }))}
-            canUndo={canUndo} onUndo={() => { setMenu(null); undoView(); }}
+            canUndo={canUndo} onUndo={() => { setMenu(null); undoAll(); }}
             canReset={Boolean(activeFilters.length || sort || hiddenCols.length)}
             onReset={() => { setMenu(null); setView(EMPTY_VIEW); }} />
           {wide && <FreezeControl freeze={freeze} onChange={setFreeze} maxCols={visCols.length} />}

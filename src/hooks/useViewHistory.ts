@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /** State tampilan tabel (urutan/filter/kolom) + riwayat buat Undo (tombol & Ctrl/⌘+Z), ala Sheets. */
-export function useViewHistory<T>(initial: T) {
+/** `keyboard: false` = pemanggil pasang Ctrl/⌘+Z sendiri (mis. SheetGrid yang juga meng-undo edit sel). */
+export function useViewHistory<T>(initial: T, opts?: { keyboard?: boolean }) {
+  const keyboard = opts?.keyboard !== false;
   const [h, setH] = useState({ cur: initial, past: [] as T[] });
   const set = useCallback((next: T | ((v: T) => T)) => setH((s) => {
     const cur = typeof next === 'function' ? (next as (v: T) => T)(s.cur) : next;
@@ -11,7 +13,7 @@ export function useViewHistory<T>(initial: T) {
   const canUndo = h.past.length > 0;
 
   useEffect(() => {
-    if (!canUndo) return;
+    if (!canUndo || !keyboard) return;
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
       // Ctrl+Z di kotak teks tetap undo ketikan bawaan browser
@@ -21,7 +23,7 @@ export function useViewHistory<T>(initial: T) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canUndo, undo]);
+  }, [canUndo, undo, keyboard]);
 
-  return [h.cur, set, undo, canUndo] as const;
+  return [h.cur, set, undo, canUndo, h.past.length] as const;
 }

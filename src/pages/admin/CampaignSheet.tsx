@@ -720,6 +720,7 @@ export default function CampaignSheet() {
           } : undefined}
           headers={view.headers}
           rows={view.rows}
+          rowKey={(row) => view.rowIds?.[row]}
           totals={view.totals}
           hint={kind === 'applicants' && view?.campaign.approvalFlow === 'client_only'
             ? 'Skema langsung ke client: semua pendaftar otomatis masuk Listing client. Status di sini ikut keputusan client.'
