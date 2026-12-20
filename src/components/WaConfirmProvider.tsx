@@ -19,6 +19,7 @@ export default function WaConfirmProvider({ children }: { children: React.ReactN
   const confirm = useCallback((r: WaConfirmRequest) => new Promise<string | null>((resolve) => {
     resolver.current = resolve;
     setReq(r);
+    if (r.emailOnly) { setLoading(false); return; }
     setLoading(true);
     Promise.all([
       api.get('/admin/campaigns/wa-senders').then((x) => x.data as Sender[]).catch(() => [] as Sender[]),
@@ -103,7 +104,7 @@ export default function WaConfirmProvider({ children }: { children: React.ReactN
               <button type="button" onClick={() => close(null)} aria-label="Tutup" style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#5f6368', display: 'flex' }}><X size={18} /></button>
             </div>
             <p style={{ fontFamily: font, fontSize: '0.84rem', color: '#464652', lineHeight: 1.5 }}>{req.description}</p>
-            <label style={{ display: 'grid', gap: '6px', fontFamily: font, fontSize: '0.8rem', fontWeight: 700, color: '#191c20' }}>
+            {!req.emailOnly && <label style={{ display: 'grid', gap: '6px', fontFamily: font, fontSize: '0.8rem', fontWeight: 700, color: '#191c20' }}>
               Kirim pakai WA
               <select value={sender} onChange={(e) => setSender(e.target.value)} disabled={loading}
                 style={{ padding: '10px 12px', borderRadius: '12px', border: '1.5px solid #c7c8cf', fontSize: '0.85rem', fontFamily: font, background: 'white' }}>
@@ -115,11 +116,11 @@ export default function WaConfirmProvider({ children }: { children: React.ReactN
                 ))}
               </select>
               <span style={{ fontWeight: 400, fontSize: '0.72rem', color: '#777683' }}>Default dari pengaturan pengirim campaign; ganti di sini untuk kiriman ini saja.</span>
-            </label>
+            </label>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
               <button type="button" onClick={() => close(null)} style={{ padding: '9px 18px', borderRadius: '999px', border: '1.5px solid #c7c8cf', background: 'white', cursor: 'pointer', fontFamily: font, fontWeight: 700, fontSize: '0.82rem' }}>Batal</button>
-              <button type="button" onClick={() => close(sender)} disabled={loading || chosen?.status !== 'connected'} className="btn-primary"
-                style={{ padding: '9px 18px', fontSize: '0.82rem', opacity: loading || chosen?.status !== 'connected' ? 0.5 : 1 }}>
+              <button type="button" onClick={() => close(req.emailOnly ? '' : sender)} disabled={!req.emailOnly && (loading || chosen?.status !== 'connected')} className="btn-primary"
+                style={{ padding: '9px 18px', fontSize: '0.82rem', opacity: !req.emailOnly && (loading || chosen?.status !== 'connected') ? 0.5 : 1 }}>
                 {req.confirmLabel ?? 'Kirim'}
               </button>
             </div>

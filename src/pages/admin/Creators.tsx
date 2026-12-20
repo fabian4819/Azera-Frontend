@@ -114,12 +114,12 @@ export default function Creators({ scope = 'general', selected, onSelectedChange
   const confirmWa = useWaConfirm();
   const saveStatus = async () => {
     if (!statusChange) return;
-    // Disetujui / ditolak = bot kirim WA keputusan kurasi ke creator
+    // Disetujui / ditolak = kirim email keputusan kurasi ke creator
     const notify = statusChange.to === 'approved' || statusChange.to === 'rejected';
     const waSender = notify ? await confirmWa({
-      title: `Kirim WA ke ${statusChange.name}`,
+      title: `Kirim email ke ${statusChange.name}`,
       description: statusChange.to === 'approved' ? 'Creator dikabari profilnya disetujui + link Komunitas WhatsApp AzeraKOL.' : 'Creator dikabari profilnya belum lolos kurasi.',
-      trigger: statusChange.to === 'approved' ? 'creator_profile_approved' : 'creator_profile_rejected',
+      trigger: statusChange.to === 'approved' ? 'creator_profile_approved' : 'creator_profile_rejected', emailOnly: true,
     }) : '';
     if (waSender === null) return;
     setStatusSaving(true);
@@ -277,7 +277,7 @@ export default function Creators({ scope = 'general', selected, onSelectedChange
         return <span style={{ background: comp.bg, color: comp.color, borderRadius: '999px', padding: '3px 10px', fontSize: '0.7rem', fontWeight: 700 }}>{comp.label}</span>;
       }),
       textCol('source', 'Sumber', (c) => SOURCE_LABELS[c.source] || c.source),
-      // Status bisa diubah langsung dari tabel (bukan mode share); ke Disetujui/Ditolak = konfirmasi dulu, karena kirim WA + email
+      // Status bisa diubah langsung dari tabel (bukan mode share); ke Disetujui/Ditolak = konfirmasi dulu, karena kirim email
       textCol('status', 'Status', (c) => STATUS_LABELS[c.status] || c.status, ({ row }) => onSelectedChange
         ? <StatusBadge status={row.original.status} />
         : (

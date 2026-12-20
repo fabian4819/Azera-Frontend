@@ -331,7 +331,7 @@ export default function CampaignSheet() {
   const confirmWa = useWaConfirm();
   const promptGroupLink = useGroupLinkPrompt();
   // Approve di sini cuma kurasi (tidak kirim apa-apa ke creator), jadi link grup baru ditanya saat Kirim kabar lolos.
-  // Kabar lolos (WA + email) TIDAK otomatis saat client approve: admin kirim per baris atau semua sekaligus.
+  // Kabar lolos (email, CC PIC & Handle by) TIDAK otomatis saat client approve: admin kirim per baris atau semua sekaligus.
   // Link grup WA campaign wajib ada (isi pesan); belum ada = tampil field isi link dulu, batal = tidak terkirim.
   const [sending, setSending] = useState<string | null>(null);
   const readyToSend = view?.rowSend?.filter((x) => x === 'ready').length ?? 0;
@@ -339,8 +339,8 @@ export default function CampaignSheet() {
     if (!id || !(await promptGroupLink(id, view?.campaign.waGroupLink))) return;
     const waSender = await confirmWa({
       title: appId ? `Kirim kabar lolos ke ${name ?? 'creator'}` : `Kirim kabar lolos ke ${readyToSend} pendaftar`,
-      description: `Creator dikirimi WA "lolos" + email berisi link portal & link grup campaign.${appId ? '' : ' Yang sudah pernah dikirimi tidak dikirim ulang.'} Akun buzzer milik orang yang sama digabung satu pesan.`,
-      trigger: 'creator_accepted', campaignId: id, confirmLabel: 'Kirim',
+      description: `Creator dikirimi email "lolos" berisi link portal & link grup campaign, CC ke PIC & Handle by-nya.${appId ? '' : ' Yang sudah pernah dikirimi tidak dikirim ulang.'} Akun buzzer milik orang yang sama digabung satu email.`,
+      trigger: 'creator_accepted', campaignId: id, confirmLabel: 'Kirim', emailOnly: true,
     });
     if (waSender === null) return;
     setSending(appId ?? 'all'); setActionError(''); setActionNotice('');
@@ -417,7 +417,7 @@ export default function CampaignSheet() {
   const togglePicPaid = async (picId: string, paid: boolean) => {
     const waSender = paid ? await confirmWa({
       title: 'Tandai PIC Lunas',
-      description: 'Creator di bawah PIC ini ikut ditandai Lunas, dan yang baru Lunas dikirimi WA "Pembayaran Creator Selesai".',
+      description: 'Creator di bawah PIC ini ikut ditandai Lunas, dan yang baru Lunas dikirimi email "Pembayaran Creator Selesai" (CC PIC & Handle by).',
       trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim',
     }) : '';
     if (waSender === null) return;
@@ -437,8 +437,8 @@ export default function CampaignSheet() {
   const toggleCreatorPaid = async (applicationId: string, paid: boolean) => {
     const waSender = paid ? await confirmWa({
       title: 'Tandai creator Lunas',
-      description: 'Creator ini dikirimi WA "Pembayaran Creator Selesai".',
-      trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim',
+      description: 'Creator ini dikirimi email "Pembayaran Creator Selesai" (CC PIC & Handle by).',
+      trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim', emailOnly: true,
     }) : '';
     if (waSender === null) return;
     setTogglingPaidId(applicationId);
@@ -472,8 +472,8 @@ export default function CampaignSheet() {
     const ids = rows.map((r) => view?.rowIds?.[r]).filter((x): x is string => Boolean(x));
     const waSender = paid ? await confirmWa({
       title: `Tandai ${ids.length} creator Lunas`,
-      description: 'Creator yang baru ditandai Lunas dikirimi WA "Pembayaran Creator Selesai".',
-      trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim',
+      description: 'Creator yang baru ditandai Lunas dikirimi email "Pembayaran Creator Selesai" (CC PIC & Handle by).',
+      trigger: 'payment_completed', campaignId: id, confirmLabel: 'Tandai Lunas & kirim', emailOnly: true,
     }) : '';
     if (waSender === null) return;
     await runBulk(paid ? 'Tandai Lunas' : 'Tandai Belum Lunas', ids, (appId) => api.patch(`/admin/applications/${appId}/payment`, { creatorPaymentStatus: paid ? 'paid' : 'unpaid', waSender }), clear);
@@ -532,7 +532,7 @@ export default function CampaignSheet() {
     const send = view?.rowSend?.[row];
     const sendBtn = send && appId ? (
       <button type="button" disabled={!!sending} onClick={() => void sendAccepted(appId, String(view?.rows[row]?.[0] ?? 'creator'))}
-        title={send === 'sent' ? 'Sudah dikirimi kabar lolos. Klik untuk kirim ulang.' : 'Kirim kabar lolos (WA + email) ke creator ini'}
+        title={send === 'sent' ? 'Sudah dikirimi kabar lolos. Klik untuk kirim ulang.' : 'Kirim kabar lolos (email, CC PIC & Handle by) ke creator ini'}
         style={btn(send === 'sent' ? '#146c2e' : '#dcf8e5', send === 'sent' ? 'white' : '#128c3e')}>
         {send === 'sent' ? <Check size={12} /> : <Send size={12} />} {sending === appId ? 'Mengirim…' : send === 'sent' ? 'Sent' : 'Kirim'}
       </button>

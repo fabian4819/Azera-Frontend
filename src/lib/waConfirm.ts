@@ -9,6 +9,8 @@ export interface WaConfirmRequest {
   trigger: string;
   campaignId?: string;
   confirmLabel?: string;
+  /** Kiriman lewat email (bukan WA): modal tanpa pilihan nomor pengirim */
+  emailOnly?: boolean;
 }
 /** id pengirim yang dipilih, atau null kalau dibatalkan */
 export type WaConfirm = (req: WaConfirmRequest) => Promise<string | null>;
