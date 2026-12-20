@@ -736,3 +736,7 @@ body:has(.page-pitch) .footer-stage { --stage-top: var(--pitch-seam); }
 /* Link di SheetGrid: yang sudah pernah dibuka berubah ungu (riwayat browser), seperti Google Sheets */
 a.sheet-link { color: #1a73e8; }
 a.sheet-link:visited { color: #7b1fa2; }
+
+/* Semua tabel/sheet platform: Lexend 9 (ukuran ala Google Sheets, 9pt). !important karena sel tabel pakai style inline */
+table, table * { font-family: 'Lexend', system-ui, sans-serif !important; }
+table td, table th { font-size: 9pt !important; }
