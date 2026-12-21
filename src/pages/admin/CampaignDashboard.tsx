@@ -146,7 +146,7 @@ export default function CampaignDashboard() {
               {campaigns.filter((c) => selected.has(c._id)).map((c) => <li key={c._id}>{c.name}</li>)}
             </ul>
             <p style={{ fontSize: '0.8rem', color: '#464652', lineHeight: 1.6, marginBottom: '14px' }}>
-              Ikut terhapus: pendaftar, submission, invoice & catatan keuangan, dokumen, aset, log WhatsApp, dan riwayat campaign ini. Creator, brand, dan akun PIC tetap ada. <b>Tidak bisa dibatalkan.</b>
+              Ikut terhapus: pendaftar, submission, invoice & catatan keuangan, dokumen, aset, log WhatsApp, dan riwayat campaign ini, creator yang tidak ikut campaign lain, serta folder &amp; spreadsheet Google Drive-nya (ke Sampah Drive). Brand &amp; akun PIC tetap ada. <b>Tidak bisa dibatalkan.</b>
             </p>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#191c20', marginBottom: '6px' }}>Ketik <b>HAPUS</b> untuk konfirmasi</label>
             <input autoFocus value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="HAPUS"

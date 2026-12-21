@@ -191,7 +191,7 @@ export default function CampaignDetail() {
   // Hapus campaign ini (owner saja), pakai endpoint hapus massal yang sama dengan daftar campaign
   const [deleting, setDeleting] = useState(false);
   const deleteCampaign = async () => {
-    if (window.prompt(`Hapus campaign "${campaign?.name}" beserta semua pendaftar, progress & data keuangannya? Tidak bisa dibatalkan.\n\nKetik HAPUS untuk lanjut.`)?.trim() !== 'HAPUS') return;
+    if (window.prompt(`Hapus campaign "${campaign?.name}" beserta pendaftar, creator yang tidak ikut campaign lain, progress, data keuangan & spreadsheet-nya? Tidak bisa dibatalkan.\n\nKetik HAPUS untuk lanjut.`)?.trim() !== 'HAPUS') return;
     setDeleting(true);
     setActionError('');
     try {

@@ -639,8 +639,9 @@ export default function SheetGrid({
   // riwayat tampilan saat edit dicatat, jadi yang dibatalkan selalu aksi terakhir (tampilan atau isi sel). ----
   // Blok sel dengan drag mouse/touchpad (tahan klik lalu geser), seperti Sheets
   const dragging = useRef(false);
+  const pickDragging = useRef(false);
   useEffect(() => {
-    const up = () => { if (dragging.current) { dragging.current = false; focusGrid(); } };
+    const up = () => { pickDragging.current = false; if (dragging.current) { dragging.current = false; focusGrid(); } };
     window.addEventListener('mouseup', up);
     return () => window.removeEventListener('mouseup', up);
   }, []);
@@ -1321,7 +1322,15 @@ export default function SheetGrid({
                   })}
                   {addColumnMenu && <td style={{ ...cellBase, background: bg }} />}
                   {rowAction && (
-                    <td onClick={(e) => e.stopPropagation()} style={{ ...cellBase, background: bg, ...stickyRight, overflow: 'visible', ...rowStick(p), ...(stickyRight.position ? { zIndex: 4 } : {}) }}>{rowAction(i)}</td>
+                    <td onClick={(e) => e.stopPropagation()}
+                      // Blok baris di kolom Status/Aksi: tahan klik di sel (bukan di tombol/pilihan) lalu geser = pilih baris untuk aksi massal
+                      onMouseDown={bulkActions ? (e) => {
+                        if (e.button !== 0 || (e.target as HTMLElement).closest('a,button,input,select,textarea')) return;
+                        e.preventDefault(); pickDragging.current = true; setPicked((x) => new Set(x).add(i));
+                      } : undefined}
+                      onMouseEnter={bulkActions ? () => { if (pickDragging.current) setPicked((x) => new Set(x).add(i)); } : undefined}
+                      title={bulkActions ? 'Tahan klik lalu geser untuk blok beberapa baris (Approve/Reject massal)' : undefined}
+                      style={{ ...cellBase, background: picked.has(i) ? '#e9e1ff' : bg, ...stickyRight, userSelect: 'none', overflow: 'visible', ...rowStick(p), ...(stickyRight.position ? { zIndex: 4 } : {}) }}>{rowAction(i)}</td>
                   )}
                 </tr>
               );
