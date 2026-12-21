@@ -18,7 +18,7 @@ const GRID = '#e2e3e3';
 
 interface ColumnMeta { key: string; progressId?: string; kind?: CellKind; access: Access; clientHidden?: boolean; submission?: { type: 'draft' | 'post'; review?: boolean } }
 interface SheetView {
-  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only'; waGroupLink?: string; clientHiddenColumns?: string[]; applicantColumns?: { id: string; label: string }[] };
+  campaign: { _id: string; name: string; brandName: string | null; approvalFlow?: 'two_step' | 'client_only' | 'azera_only'; waGroupLink?: string; clientHiddenColumns?: string[]; applicantColumns?: { id: string; label: string }[] };
   headers: string[];
   rows: Cell[][];
   totals?: Cell[];

@@ -3,7 +3,7 @@ import BuzzerSettings from './BuzzerSettings';
 import { buzzerDraftFrom, buzzerMaxFrom, type BuzzerDraft } from '../../lib/buzzer';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen, RefreshCw, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Copy, Check, MessageCircle, LayoutDashboard, Building2, ExternalLink, UserCheck, MapPin, CalendarDays, Clock, Pencil, Sheet, FolderOpen, RefreshCw, ChevronDown, Trash2 } from 'lucide-react';
 import { NICHES } from '../../lib/niches';
 import CampaignWaSenders, { type WaSenders } from './CampaignWaSenders';
 import DoneInsightCard from './DoneInsightCard';
@@ -188,6 +188,21 @@ export default function CampaignDetail() {
     }
   };
 
+  // Hapus campaign ini (owner saja), pakai endpoint hapus massal yang sama dengan daftar campaign
+  const [deleting, setDeleting] = useState(false);
+  const deleteCampaign = async () => {
+    if (window.prompt(`Hapus campaign "${campaign?.name}" beserta semua pendaftar, progress & data keuangannya? Tidak bisa dibatalkan.\n\nKetik HAPUS untuk lanjut.`)?.trim() !== 'HAPUS') return;
+    setDeleting(true);
+    setActionError('');
+    try {
+      await api.post('/admin/campaigns/bulk-delete', { ids: [id], confirm: 'HAPUS' });
+      navigate('/admin/campaigns');
+    } catch {
+      setActionError('Gagal menghapus campaign. Coba lagi.');
+      setDeleting(false);
+    }
+  };
+
   const copyLink = async (key: string, url: string) => {
     try {
       await navigator.clipboard.writeText(url);
@@ -280,6 +295,12 @@ export default function CampaignDetail() {
               </div>
             </>)}
           </div>
+          {isOwner && (
+            <button onClick={() => void deleteCampaign()} disabled={deleting} title="Hapus campaign ini beserta semua datanya"
+              style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', borderRadius: '999px', border: '1px solid #f1b7b0', background: 'white', color: '#ba1a1a', fontSize: '0.78rem', fontWeight: 700, fontFamily: "var(--font-display)", cursor: deleting ? 'wait' : 'pointer' }}>
+              <Trash2 size={14} /> {deleting ? 'Menghapus...' : 'Hapus campaign'}
+            </button>
+          )}
           <span style={{ background: '#e1e0ff', color: '#6728e4', borderRadius: '999px', padding: '4px 12px', fontSize: '0.75rem', fontWeight: 700 }}>
             {stageLabel(campaign.workflowStage)}
           </span>
@@ -595,7 +616,7 @@ function CampaignInfo({ campaign: c, onSaved }: { campaign: Campaign; onSaved: (
               </Block>
             )}
             <Block title="Skema Lolos Creator">
-              <Chip tone={c.approvalFlow === 'client_only' ? 'lime' : 'violet'}>{approvalFlowLabel(c.approvalFlow)}</Chip>
+              <Chip tone={c.approvalFlow === 'client_only' || c.approvalFlow === 'azera_only' ? 'lime' : 'violet'}>{approvalFlowLabel(c.approvalFlow)}</Chip>
             </Block>
             {c.infoLink && (
               <Block title="Link Info">
@@ -753,6 +774,8 @@ function CampaignInfoEdit({ campaign: c, onCancel, onSaved }: { campaign: Campai
             {APPROVAL_FLOW_OPTIONS.find((o) => o.value === approvalFlow)?.desc}
             {approvalFlow !== (c.approvalFlow ?? 'two_step') && (approvalFlow === 'client_only'
               ? ' Pendaftar yang masih Pending akan langsung diteruskan ke Listing client saat disimpan.'
+              : approvalFlow === 'azera_only'
+              ? ' Saat disimpan, status client disamakan dengan status admin yang sudah ada.'
               : ' Pendaftar yang sudah diteruskan tetap di Listing client; pendaftar baru menunggu kurasi admin lagi.')}
           </p>
         </div>
