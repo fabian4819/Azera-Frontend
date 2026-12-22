@@ -164,8 +164,8 @@ export default function CampaignApply() {
   };
 
   const foundNote = !found ? null
-    : found.emailExists && !found.sameCreator
-      ? { warn: true, text: 'Email ini sudah dipakai daftar dengan nomor WhatsApp lain. Coba cek lagi nomor WhatsApp kamu, atau pakai email lain ya.' }
+    : found.emailExists && !found.phoneExists
+      ? { warn: false, text: 'Email ini sudah pernah dipakai daftar dengan nomor WhatsApp lain. Pendaftaran ini akan disambungkan ke data kamu yang lama, dan nomor WhatsApp kamu diperbarui ke nomor ini.' }
       : found.sameCreator
         ? { warn: false, text: 'Kamu sudah pernah daftar sebelumnya pakai nomor WhatsApp dan email ini. Pendaftaran ini akan disambungkan ke data kamu yang lama, jadi tidak perlu bikin akun baru.' }
         : found.phoneExists
